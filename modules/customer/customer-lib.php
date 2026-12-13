@@ -2,6 +2,9 @@
 // Customer portal endpoints
 declare(strict_types=1);
 
+require_once __DIR__ . '/../../services/notifications/customer-email.php';
+require_once __DIR__ . '/../../services/notifications/sms.php';
+
 const CUSTOMER_SLOTS = ['09:00', '10:00', '11:00', '13:00', '14:00'];
 const DAILY_BOOKING_LIMIT = 5;
 const APPOINTMENTS = 'Grooming & Pet Hotel';
@@ -261,7 +264,7 @@ function customerPortal(array $data, string $username, bool $includePetPhotos = 
                     ['petNotifications'][strtolower($row[0])]['method'] ?? 'email',
                 'ownerPhone' => $data['customerAccounts'][strtolower($username)]
                     ['petNotifications'][strtolower($row[0])]['phone'] ?? '',
-                'notificationVerified' => false,
+                'notificationVerified' => remsVerifiedPetEmail($data, $username, $row[0]) !== null || remsVerifiedPetPhone($data, $username, $row[0]) !== null,
                 'photo' => $includePetPhotos ? ($row[5] ?? '') : '',
             ],
             array_values(array_filter(
@@ -387,11 +390,11 @@ function handleCustomerSignup(): never
 }
 
 // Pet registration
-function registerCustomerPet(array &$data, string $username): string
+function registerCustomerPet(array &$data, string $username, ?array &$mail = null): string
 {
     $input = shopInput('pet', 460_000);
 
-    // Save the chosen contact, not a verified delivery destination yet.
+    // Verify email before accepting a new email notification contact.
     $method = $input['notificationMethod'] ?? 'email';
     if (!in_array($method, ['email', 'sms'], true)) {
         authResponse(422, 'Choose Email or SMS.');
@@ -405,7 +408,8 @@ function registerCustomerPet(array &$data, string $username): string
             !preg_match('/@gmail\.com$/i', trim($email))) {
             authResponse(422, 'Please enter a valid Gmail address.');
         }
-        $ownerEmail = trim($email);
+        $ownerEmail = remsCustomerGmail($email);
+        remsCheckCustomerEmailOtp($username, $ownerEmail, $input['emailOtp'] ?? null);
     } else {
         $phone = $input['ownerPhone'] ?? '';
         if (!is_string($phone) || strlen($phone) > 30) {
@@ -416,9 +420,10 @@ function registerCustomerPet(array &$data, string $username): string
             authResponse(422, 'Enter a valid Philippine mobile number.');
         }
         $ownerPhone = '+63' . $parts[1];
+        remsCheckCustomerSmsOtp($username, $ownerPhone, $input['emailOtp'] ?? null);
     }
     $notification = ['method' => $method, 'email' => $ownerEmail,
-        'phone' => $ownerPhone, 'verified' => false];
+        'phone' => $ownerPhone, 'verified' => true];
 
     foreach (['name', 'breed', 'marking'] as $field) {
         $value = $input[$field] ?? '';
@@ -484,7 +489,9 @@ function registerCustomerPet(array &$data, string $username): string
 
         $data['revision']++;
 
-        return 'Pet registration completed. Notification preference saved; contact verification is pending.';
+        if ($method === 'email') $mail = remsPetRegistrationMail($ownerEmail, $pet[0]);
+        else $mail = remsPetRegistrationSms($ownerPhone, $pet[0]);
+        return $method === 'email' ? 'Pet registration completed. Email verified.' : 'Pet registration completed. Mobile number verified.';
     }
 
     // Save new pet
@@ -506,11 +513,37 @@ function registerCustomerPet(array &$data, string $username): string
 
     $data['revision']++;
 
-    return 'Pet registered successfully. Notification preference saved; contact verification is pending.';
+    if ($method === 'email') $mail = remsPetRegistrationMail($ownerEmail, $input['name']);
+    else $mail = remsPetRegistrationSms($ownerPhone, $input['name']);
+    return $method === 'email' ? 'Pet registered successfully. Email verified.' : 'Pet registered successfully. Mobile number verified.';
+}
+
+// Verify an existing pet's saved email without changing its registration.
+function remsVerifyExistingPetEmail(array &$data, string $username): string
+{
+    $input = shopInput('contact', 1500);
+    $pet = $input['pet'] ?? null;
+    if (!is_string($pet) || strlen($pet) > 400) authResponse(422, 'Choose a registered pet.');
+    $owner = customerIdentity($data, $username)[0];
+    $found = false;
+    foreach ($data['shop']['records']['Pets'] ?? [] as $row) {
+        if (($row[1] ?? null) === $owner && ($row[0] ?? null) === $pet) { $found = true; break; }
+    }
+    if (!$found) authResponse(404, 'Pet not found in your account.');
+    $account = &$data['customerAccounts'][strtolower($username)];
+    $key = strtolower($pet);
+    $contact = $account['petNotifications'][$key] ?? ['method' => 'email'];
+    $email = remsCustomerGmail($contact['email'] ?? $account['petEmails'][$key] ?? $account['email'] ?? null);
+    if (($contact['method'] ?? '') !== 'email' || $email === null) authResponse(422, 'This pet does not have a valid saved Gmail contact.');
+    remsCheckCustomerEmailOtp($username, $email, $input['code'] ?? null);
+    $account['petNotifications'][$key] = ['method' => 'email', 'email' => $email, 'phone' => '', 'verified' => true];
+    $account['petEmails'][$key] = $email;
+    $data['revision']++;
+    return 'Pet email verified successfully.';
 }
 
 // Customer booking
-function bookCustomerAppointment(array &$data, string $username): string
+function bookCustomerAppointment(array &$data, string $username, ?array &$mail = null): string
 {
     $input = shopInput('booking', 3000);
     $date = $input['date'] ?? '';
@@ -535,6 +568,36 @@ function bookCustomerAppointment(array &$data, string $username): string
     }
 
     $appointments = &$data['shop']['records'][APPOINTMENTS];
+    // Rescheduling uses the same transaction and availability validation as a new booking.
+    $rescheduleRef = $input['rescheduleRef'] ?? '';
+    $rescheduleIndex = null;
+    $availableAppointments = $appointments;
+    if ($rescheduleRef !== '') {
+        if (!is_string($rescheduleRef) || !preg_match('/\ABK-[A-Z0-9]+\z/', $rescheduleRef)) {
+            authResponse(422, 'Choose a valid booking reference.');
+        }
+        foreach ($appointments as $index => $existing) {
+            if (($existing[6] ?? '') !== $rescheduleRef || ($existing[7] ?? '') !== $username) continue;
+            $rescheduleIndex = $index;
+            break;
+        }
+        if ($rescheduleIndex === null) authResponse(404, 'Booking not found.');
+        $existing = $appointments[$rescheduleIndex];
+        if (($existing[4] ?? '') !== 'Scheduled' || ($existing[2] . ' ' . $existing[3]) <= $now->format('Y-m-d H:i')) {
+            authResponse(409, 'Only upcoming confirmed bookings can be rescheduled.');
+        }
+        if ($existing[1] !== $service || strcasecmp($existing[0], trim($pet)) !== 0) {
+            authResponse(422, 'The pet and service cannot be changed when rescheduling.');
+        }
+        if (($input['expectedDate'] ?? '') !== $existing[2] || ($input['expectedTime'] ?? '') !== $existing[3] ||
+            ($input['expectedCheckout'] ?? '') !== ($existing[8]['checkoutDate'] ?? '')) {
+            authResponse(409, 'This booking has changed. Refresh and try again.');
+        }
+        if ($date === $existing[2] && $time === $existing[3] && ($service === 'Grooming' || $checkout === ($existing[8]['checkoutDate'] ?? ''))) {
+            authResponse(422, 'Choose a different schedule.');
+        }
+        unset($availableAppointments[$rescheduleIndex]);
+    }
     $owner = customerIdentity($data, $username)[0];
     $registeredPet = null;
     foreach ($data['shop']['records']['Pets'] as $row) {
@@ -555,7 +618,7 @@ function bookCustomerAppointment(array &$data, string $username): string
 
     if ($service === 'Grooming') {
         // Grooming slots only
-        $day = bookingCounts($appointments)[$date] ?? ['total' => 0, 'slots' => []];
+        $day = bookingCounts($availableAppointments)[$date] ?? ['total' => 0, 'slots' => []];
         if ($day['total'] >= DAILY_BOOKING_LIMIT || isset($day['slots'][$time])) {
             authResponse(409, 'That date or time is full. Pick another available slot.');
         }
@@ -571,7 +634,7 @@ function bookCustomerAppointment(array &$data, string $username): string
         }
 
         // Check the same pet for every night
-        $petBookings = array_filter($appointments, static fn(array $row): bool =>
+        $petBookings = array_filter($availableAppointments, static fn(array $row): bool =>
             strcasecmp((string) ($row[0] ?? ''), $registeredPet) === 0);
         for ($night = $parsed; $night < $end; $night = $night->modify('+1 day')) {
             if (hotelOccupiedOn($petBookings, $night->format('Y-m-d'), $now) > 0) {
@@ -579,7 +642,7 @@ function bookCustomerAppointment(array &$data, string $username): string
             }
         }
         // Check all nights under the existing write lock
-        if (!hotelStayAvailable($appointments, $date, $checkout, $now, $capacity)) {
+        if (!hotelStayAvailable($availableAppointments, $date, $checkout, $now, $capacity)) {
             authResponse(409, 'Pet Hotel is full on one or more selected nights.');
         }
         $metadata['checkoutDate'] = $checkout;
@@ -587,11 +650,52 @@ function bookCustomerAppointment(array &$data, string $username): string
     }
 
     // Save confirmed booking
-    $id = 'BK-' . strtoupper(bin2hex(random_bytes(5)));
-    $appointments[] = [$registeredPet, $service, $date, $time, 'Scheduled', '', $id, $username, $metadata];
+    $id = $rescheduleIndex === null ? 'BK-' . strtoupper(bin2hex(random_bytes(5))) : $rescheduleRef;
+    if ($rescheduleIndex !== null) {
+        $metadata['rescheduledAt'] = $now->format(DATE_ATOM);
+        $metadata['rescheduleCount'] = (int)($existing[8]['rescheduleCount'] ?? 0) + 1;
+    }
+    $row = [$registeredPet, $service, $date, $time, 'Scheduled', '', $id, $username, $metadata];
+    if ($rescheduleIndex === null) {
+        $appointments[] = $row;
+    } else {
+        $appointments[$rescheduleIndex] = $row;
+        // Reset inbox read state for the new schedule.
+        unset($data['customerAccounts'][strtolower($username)]['readBookingNotices'][$id . ':decision']);
+        unset($data['customerAccounts'][strtolower($username)]['readBookingNotices'][$id . ':reminder']);
+    }
+    $email = remsVerifiedPetEmail($data, $username, $registeredPet);
+    if ($email !== null) {
+        $mail = remsAppointmentConfirmationMail($email, $row);
+        if ($rescheduleIndex !== null) {
+            $mail['subject'] = $service === 'Grooming' ? 'REMS - Grooming Appointment Rescheduled' : 'REMS - Pet Hotel Reservation Rescheduled';
+            $mail['body'] = str_replace('has been confirmed.', 'has been rescheduled and confirmed.', $mail['body']);
+            $mail['body'] = str_replace('Your booking confirmation is attached', 'Your updated booking confirmation is attached', $mail['body']);
+        }
+    }
+    $phone = remsVerifiedPetPhone($data, $username, $registeredPet);
+    if ($phone !== null) $mail = remsBookingSms($phone, $row, $rescheduleIndex !== null);
     $data['revision']++;
-    return ($service === 'Grooming' ? 'Your grooming appointment is confirmed!' : 'Your Pet Hotel reservation is confirmed!')
-        . ' Reference: ' . $id . '.';
+    $method = $data['customerAccounts'][strtolower($username)]['petNotifications'][strtolower($registeredPet)]['method'] ?? 'email';
+    $start = $parsed->setTime((int) substr($time, 0, 2), (int) substr($time, 3, 2));
+    $message = $service === 'Grooming'
+        ? 'Your grooming appointment has been confirmed!'
+        : 'Your pet hotel reservation has been confirmed!';
+    if ($rescheduleIndex !== null) $message = $service === 'Grooming' ? 'Your grooming appointment has been rescheduled!' : 'Your pet hotel reservation has been rescheduled!';
+    $message .= "\nReference: " . $id;
+    if ($service === 'Grooming') {
+        $message .= "\nAppointment: " . $start->format('M j, Y, g:i A') . ' (Philippine time)';
+    } else {
+        $message .= "\nCheck-in: " . $start->format('M j, Y, g:i A') . ' (Philippine time)';
+        $message .= "\nCheck-out: " . $end->format('M j, Y');
+        $message .= "\nDuration: " . $metadata['nights'] . ($metadata['nights'] === 1 ? ' night' : ' nights');
+    }
+    if ($method === 'sms') {
+        if ($phone === null) $message .= "\n\nVerify your pet's mobile number to receive SMS confirmations.";
+    } elseif ($email === null) {
+        $message .= "\n\nVerify your pet's email address to receive future confirmations.";
+    }
+    return $message; 
 }
 
 // Customer order
@@ -755,10 +859,15 @@ function handleCustomerPortal(string $action): never
         authResponse(403, 'This action is unavailable for your account.');
     }
 
+    if ($action === 'customer_email_otp') remsRequestCustomerEmailOtp($account['username']);
+    if ($action === 'customer_sms_otp') remsRequestCustomerSmsOtp($account['username']);
+
     refreshBookingDeadlines();
 
     $write = in_array($action, [
         'customer_register_pet',
+        'customer_verify_pet_email',
+        'customer_verify_pet_sms',
         'customer_book',
         'customer_order',
         'customer_order_status',
@@ -791,13 +900,21 @@ function handleCustomerPortal(string $action): never
 
             $previousRevision = $data['revision'];
             $message = '';
+            $mail = null;
 
             if ($action === 'customer_register_pet') {
-                $message = registerCustomerPet($data, $account['username']);
+                $message = registerCustomerPet($data, $account['username'], $mail);
+            }
+
+            if ($action === 'customer_verify_pet_email') {
+                $message = remsVerifyExistingPetEmail($data, $account['username']);
+            }
+            if ($action === 'customer_verify_pet_sms') {
+                $message = remsVerifyExistingPetSms($data, $account['username']);
             }
 
             if ($action === 'customer_book') {
-                $message = bookCustomerAppointment($data, $account['username']);
+                $message = bookCustomerAppointment($data, $account['username'], $mail);
             }
 
             if ($action === 'customer_order') {
@@ -855,7 +972,7 @@ function handleCustomerPortal(string $action): never
                 }
 
                 $area = match ($action) {
-                    'customer_register_pet' => 'Pets',
+                    'customer_register_pet', 'customer_verify_pet_email', 'customer_verify_pet_sms' => 'Pets',
 
                     'customer_book',
                     'customer_booking_status' => 'Booking',
@@ -881,11 +998,12 @@ function handleCustomerPortal(string $action): never
             // Customer response
             if ($account['role'] === 'customer') {
 
-                $includePetPhotos = $action === 'customer_register_pet' ||
+                $includePetPhotos = in_array($action, ['customer_register_pet', 'customer_verify_pet_email', 'customer_verify_pet_sms'], true) ||
                     ($_POST['includePetPhotos'] ?? '') === 'true';
 
                 return [
                     'notice' => $message,
+                    '_email' => $mail,
                     'portal' => customerPortal(
                         $data,
                         $account['username'],
@@ -930,6 +1048,31 @@ function handleCustomerPortal(string $action): never
         }
     );
 
+    // The database write has committed. SMTP cannot undo a saved pet or appointment.
+    $mail = $result['_email'] ?? null;
+    unset($result['_email']);
+    if (($action === 'customer_register_pet' && $mail !== null) || $action === 'customer_verify_pet_email') {
+        unset($_SESSION['remsPetEmailOtp']);
+    }
+    if (($action === 'customer_register_pet' && ($mail['channel'] ?? '') === 'sms') || $action === 'customer_verify_pet_sms') unset($_SESSION['remsPetSmsOtp']);
+    if (($mail['channel'] ?? '') === 'sms') {
+        $status = remsSubmitSms($mail['recipient'], $mail['body']);
+        $result['smsStatus'] = $status;
+        $result['notice'] .= $status === 'queued' ? "\n\nConfirmation SMS submitted for sending." : "\n\nSaved successfully. SMS delivery could not be confirmed. Check your portal.";
+    } elseif ($mail !== null) {
+        $sent = remsSendEmail($mail['recipient'], $mail['subject'], $mail['body'], $mail['booking'] ?? null);
+        $result['emailStatus'] = $sent ? 'sent' : 'failed';
+        if ($action === 'customer_book') {
+            $result['notice'] .= $sent
+                ? "\n\nA confirmation email has been sent to your registered email address."
+                : "\n\nYour booking is confirmed, but the confirmation email could not be sent.";
+        } else {
+            $result['notice'] .= $sent ? ' Confirmation email sent.' : ' Saved successfully, but confirmation email could not be sent.';
+        }
+    } elseif ($action === 'customer_book') {
+        $result['emailStatus'] = 'not_sent';
+        // The booking response already explains the unavailable contact channel.
+    }
     authResponse(200, '', $result);
 }
 

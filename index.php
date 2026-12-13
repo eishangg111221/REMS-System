@@ -183,16 +183,16 @@ function salesPicker(string $id): void {
     href="assets/rems-logo.png">
 
 <link rel="stylesheet"
-    href="assets/css/style.css?v=<?= filemtime(__DIR__ . '/assets/css/style.css') ?>">
+    href="assets/css/shared/style.css?v=<?= filemtime(__DIR__ . '/assets/css/shared/style.css') ?>">
 
 <link rel="stylesheet"
-    href="assets/css/retail.css?v=<?= filemtime(__DIR__ . '/assets/css/retail.css') ?>">
+    href="assets/css/shared/retail.css?v=<?= filemtime(__DIR__ . '/assets/css/shared/retail.css') ?>">
 
 <?php if ($showShop): ?>
 
-<script src="assets/js/record-photo.js?v=<?= filemtime(__DIR__ . '/assets/js/record-photo.js') ?>" defer></script>
+<script src="assets/js/shared/record-photo.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/record-photo.js') ?>" defer></script>
 
-<script src="assets/js/catalog-variants.js?v=<?= filemtime(__DIR__ . '/assets/js/catalog-variants.js') ?>" defer></script>
+<script src="assets/js/shared/catalog-variants.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/catalog-variants.js') ?>" defer></script>
 
 <?php endif; ?>
 
@@ -202,7 +202,7 @@ function salesPicker(string $id): void {
 
 <script src="assets/vendor/exceljs.min.js" defer></script>
 
-<script src="assets/js/receipt-pdf.js?v=<?= filemtime(__DIR__ . '/assets/js/receipt-pdf.js') ?>" defer></script>
+<script src="assets/js/shared/receipt-pdf.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/receipt-pdf.js') ?>" defer></script>
 
 <?php endif; ?>
 
@@ -215,17 +215,17 @@ function salesPicker(string $id): void {
 
 <?php elseif ($showShop): ?>
 
-<script src="assets/js/app.js?v=<?= filemtime(__DIR__ . '/assets/js/app.js') ?>" defer></script>
+<script src="assets/js/shared/app.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/app.js') ?>" defer></script>
 
-<script src="assets/js/operations.js?v=<?= filemtime(__DIR__ . '/assets/js/operations.js') ?>" defer></script>
+<script src="assets/js/shared/operations.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/operations.js') ?>" defer></script>
 
-<script src="assets/js/retail.js?v=<?= filemtime(__DIR__ . '/assets/js/retail.js') ?>" defer></script>
+<script src="assets/js/shared/retail.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/retail.js') ?>" defer></script>
 
-<script src="assets/js/requests.js?v=<?= filemtime(__DIR__ . '/assets/js/requests.js') ?>" defer></script>
+<script src="assets/js/shared/requests.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/requests.js') ?>" defer></script>
 
 <script src="assets/js/admin/categories.js?v=<?= filemtime(__DIR__ . '/assets/js/admin/categories.js') ?>" defer></script>
 
-<script src="assets/js/customer-admin.js?v=<?= filemtime(__DIR__ . '/assets/js/customer-admin.js') ?>" defer></script>
+<script src="assets/js/shared/customer-admin.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/customer-admin.js') ?>" defer></script>
 
 <?php if ($isAdmin): ?>
 
@@ -241,7 +241,7 @@ function salesPicker(string $id): void {
 
 <?php elseif (!$signedIn): ?>
 
-<script src="assets/js/sign-in.js" defer></script>
+<script src="assets/js/shared/sign-in.js" defer></script>
 
 <?php endif; ?>
 
@@ -1155,7 +1155,7 @@ function salesPicker(string $id): void {
 
         </section>
 
-        <?php require __DIR__ . '/views/retail.php'; ?>
+        <?php require __DIR__ . '/modules/shared/views/retail.php'; ?>
 
         <?php if ($isAdmin)
             require __DIR__ . '/modules/admin/views/admin-history.php';

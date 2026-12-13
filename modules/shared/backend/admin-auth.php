@@ -545,6 +545,10 @@ function handleAdminRequest(): void
     if (in_array($action, [
         'customer_signup',
         'customer_read',
+        'customer_email_otp',
+        'customer_verify_pet_email',
+        'customer_sms_otp',
+        'customer_verify_pet_sms',
         'customer_register_pet',
         'customer_book',
         'customer_order',

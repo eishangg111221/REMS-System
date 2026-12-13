@@ -1,4 +1,4 @@
-﻿
+
 /* Customer portal layout and controls for the header, inbox, catalog, booking calendar, pet forms and receipt printing. */
 
 .customer-portal {
@@ -462,6 +462,8 @@
     border-radius: 6px;
     background: #edf3e6;
     color: #315d2b;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
 }
 
 .portal-status:empty {
@@ -1301,3 +1303,148 @@
 #portal-pet-form [hidden] {display:none !important;}
 #portal-pet-form .pet-contact-help {margin:0; font-size:11px; line-height:1.4;}
 #portal-pet-form #portal-register-pet {display:block; width:100%; min-height:40px; margin-top:3px;}
+
+/* Email verification, matching the existing compact pet form. */
+#portal-pet-form .pet-email-otp {display:grid;gap:8px;}
+#portal-pet-form .pet-email-otp button {width:100%;min-height:36px;}
+
+
+/* Personal appointment calendar */
+.portal-activity-calendar{margin-bottom:16px}
+.portal-activity-heading{margin-bottom:12px}
+.portal-activity-heading h2,.portal-activity-heading p{margin:0 0 5px}
+.portal-activity-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.portal-activity-month,.portal-activity-detail{min-width:0}
+.portal-activity-month h3,.portal-activity-detail h3,.portal-activity-group h3{font-size:.95rem;margin:0 0 10px}
+.portal-activity-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0}
+.portal-activity-weekday{text-align:center;font-size:.72rem;color:var(--retail-muted,#746653);padding:3px 0}
+.portal-activity-day{position:relative;min-width:0;min-height:40px;background:#fffdf9;color:#382b20;border:1px solid #e7e1d8;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;font:inherit;font-size:.85rem;padding:3px}
+.portal-activity-day:hover,.portal-activity-day[aria-pressed="true"]{background:#f9e6bd;border-color:#bd965a}
+.portal-activity-day.is-today{box-shadow:inset 0 0 0 1px #aa7735}
+.portal-activity-day:focus-visible{outline:2px solid #9b6c33;outline-offset:2px}
+.portal-activity-dots{display:flex;gap:3px;min-height:6px;justify-content:center}
+.portal-activity-dots i,.portal-activity-legend i{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}
+.portal-activity-calendar .grooming-dot{background:#b47a2e}.portal-activity-calendar .hotel-dot{background:#568355}.portal-activity-calendar .history-dot{background:#7c7973}
+.portal-activity-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin:10px 0;font-size:.75rem}
+.portal-activity-legend span{display:flex;gap:5px;align-items:center}
+.portal-activity-detail{max-height:380px;overflow-y:auto;padding:2px}
+.portal-activity-event{border:1px solid #e7e1d8;border-left:3px solid #b47a2e;border-radius:6px;padding:10px;margin-bottom:8px;background:#fffdf9;overflow-wrap:anywhere}
+.portal-activity-event.hotel-event{border-left-color:#568355}
+.portal-activity-event-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.portal-activity-event p{margin:4px 0;font-size:.85rem}
+.portal-activity-status{font-size:.75rem;color:#65543b}
+.portal-activity-event button,.portal-history-row button{margin:5px 5px 0 0}
+.portal-activity-group+ .portal-activity-group{border-top:1px solid #e7e1d8;margin-top:15px;padding-top:15px}
+.portal-grace-note{font-size:.8rem;background:#fff4df;border:1px solid #eddfc4;padding:9px;border-radius:6px;line-height:1.5}
+@media(max-width:720px){.portal-activity-layout{grid-template-columns:1fr;gap:12px}.portal-activity-detail{max-height:none}.portal-activity-day{min-height:40px}}
+
+
+/* REMS compact activity calendar v1 */
+#portal-history .portal-activity-calendar {
+    padding: 14px;
+    margin-bottom: 12px;
+}
+#portal-history .portal-activity-heading { margin-bottom: 8px; }
+#portal-history .portal-activity-heading h2 { font-size: 1rem; margin: 0 0 3px; }
+#portal-history .portal-activity-heading p { font-size: .8rem; line-height: 1.4; margin: 0; }
+#portal-history .portal-activity-layout {
+    grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+    gap: 14px;
+}
+#portal-history .portal-activity-month .portal-calendar-header { margin: 0 0 4px; gap: 6px; }
+#portal-history .portal-activity-month h3 { font-size: .9rem; margin: 0; }
+#portal-history .portal-activity-days { gap: 3px; margin: 4px 0; }
+#portal-history .portal-activity-weekday { padding: 2px 0; font-size: .72rem; }
+#portal-history .portal-activity-day {
+    min-height: 33px;
+    padding: 3px 2px;
+    gap: 2px;
+    line-height: 1.15;
+    font-size: .85rem;
+    border-radius: 5px;
+}
+#portal-history .portal-activity-day:has(.hotel-dot) { background: #edf2e8; border-color: #d8e3cf; }
+#portal-history .portal-activity-day:has(.grooming-dot) { background: #fbefda; border-color: #ecdbbc; }
+#portal-history .portal-activity-day:hover { border-color: #b58b52; }
+#portal-history .portal-activity-day[aria-pressed="true"] {
+    background: #f3dfb5;
+    border-color: #b58b52;
+    font-weight: 700;
+    box-shadow: inset 0 0 0 1px #b58b52;
+}
+#portal-history .portal-activity-dots { min-height: 5px; gap: 3px; }
+#portal-history .portal-activity-dots i { width: 6px; height: 6px; }
+#portal-history .portal-activity-legend { margin: 6px 0; gap: 4px 10px; font-size: .75rem; }
+#portal-history .portal-activity-legend span { gap: 4px; }
+#portal-history .portal-activity-detail {
+    max-height: 286px;
+    overflow-y: auto;
+    padding: 0 5px 0 0;
+    scrollbar-width: thin;
+    scrollbar-color: #c7b9a4 transparent;
+    border-radius: 6px;
+}
+#portal-history .portal-activity-detail > h3 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--retail-paper, #fffdf9);
+    font-size: .9rem;
+    padding: 3px 0 7px;
+    margin: 0;
+    border-bottom: 1px solid #e7e1d8;
+}
+#portal-history .portal-activity-event {
+    margin: 5px 0;
+    padding: 8px 9px;
+    border-radius: 5px;
+    background: #fcf7ec;
+    border-color: #eadcc5;
+    border-left-color: #b47a2e;
+}
+#portal-history .portal-activity-event.hotel-event {
+    background: #f1f5ed;
+    border-color: #dce5d6;
+    border-left-color: #568355;
+}
+#portal-history .portal-activity-event-head { gap: 4px 8px; }
+#portal-history .portal-activity-event-head strong { font-size: .88rem; line-height: 1.35; }
+#portal-history .portal-activity-status {
+    font-size: .74rem;
+    font-weight: 600;
+    color: #554a3b;
+    background: rgba(255,255,255,.7);
+    border: 1px solid rgba(100,85,60,.15);
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+#portal-history .portal-activity-event p { margin: 2px 0; line-height: 1.4; font-size: .8rem; }
+#portal-history .portal-activity-event .portal-help { font-size: .76rem; }
+#portal-history .portal-activity-month button:not(.portal-activity-day),
+#portal-history .portal-activity-event button,
+#portal-history .portal-history-row button,
+#portal-history #refresh-activity {
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: .78rem;
+    line-height: 1.3;
+    border-radius: 5px;
+}
+#portal-history .portal-activity-month .portal-calendar-header button { min-width: 32px; }
+#portal-history .portal-activity-event button, #portal-history .portal-history-row button { margin: 4px 4px 0 0; }
+#portal-history .portal-booking-grid { gap: 14px; }
+#portal-history .portal-booking-grid > .portal-card { padding: 13px; }
+#portal-history .portal-activity-group + .portal-activity-group { margin-top: 10px; padding-top: 10px; }
+#portal-history .portal-activity-day:focus-visible,
+#portal-history .portal-activity-calendar button:focus-visible { outline: 2px solid #95652a; outline-offset: 2px; }
+@media (max-width: 720px) {
+    #portal-history .portal-activity-layout { grid-template-columns: minmax(0,1fr); gap: 10px; }
+    #portal-history .portal-activity-calendar { padding: 11px; }
+    #portal-history .portal-activity-day { min-height: 40px; }
+    #portal-history .portal-activity-detail { max-height: 330px; }
+    #portal-history .portal-activity-month button:not(.portal-activity-day),
+    #portal-history .portal-activity-event button,
+    #portal-history .portal-history-row button,
+    #portal-history #refresh-activity { min-height: 40px; }
+}
+

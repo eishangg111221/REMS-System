@@ -290,7 +290,7 @@ button:disabled {
     z-index: -1;
     bottom: 0;
     left: 0;
-    background: url("../wave.svg") left bottom / 100% 100% no-repeat;
+    background: url("../../wave.svg") left bottom / 100% 100% no-repeat;
     width: 43%;
     height: 102px;
     pointer-events: none;

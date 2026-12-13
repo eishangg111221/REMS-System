@@ -105,7 +105,7 @@ function bookingReminderDue(array $row, DateTimeImmutable $now): bool
     if (empty($row[7]) || ($row[4] ?? '') !== 'Scheduled' || !empty($row[8]['remindedAt']))
         return false;
     $start = appointmentStart($row);
-    return $start !== null && $now >= $start->modify('-2 hours');
+    return $start !== null && $now < $start && $now >= $start->modify('-2 hours');
 }
 
 // Records the reminder once in appointment metadata so it can stay visible in the customer inbox.
@@ -226,7 +226,7 @@ function customerBookingNotices(array $bookings, DateTimeImmutable $now, array $
         };
         $change = match ($status) {
             'Request expired' => 'Appointment request expired before approval',
-            'Cancelled - No-show' => 'Appointment cancelled because no check-in was recorded',
+            'Cancelled - No-show' => 'Your appointment was cancelled because no check-in was recorded within 15 minutes of the scheduled time',
             'Cancelled' => 'Appointment cancelled',
             default => null,
         };
@@ -265,7 +265,13 @@ function customerBookingNotices(array $bookings, DateTimeImmutable $now, array $
         if ($decision !== null)
             $add(
                 'decision',
-                'Good Day! Your request for a booking appointment was ' . $decision . '.',
+                $decision === 'approved'
+                    ? (!empty($row[8]['rescheduledAt'])
+                        ? 'Your booking has been rescheduled and confirmed!'
+                        : (($row[1] ?? '') === 'Pet Hotel Check-in'
+                            ? 'Your pet hotel reservation has been confirmed!'
+                            : 'Your grooming appointment has been confirmed!'))
+                    : 'Good Day! Your request for a booking appointment was ' . $decision . '.', 
                 $row[8]['decidedAt'] ?? null
             );
     }

@@ -222,6 +222,7 @@ if (empty($isCustomer)) {
                      hidden>
                 </div>
 
+                <p class="portal-grace-note">Please arrive on time. If no check-in is recorded within 15 minutes after your scheduled time, your booking will be cancelled as a no-show.</p>
                 <p id="booking-selected-date">
                     Choose a date to see available times.
                 </p>
@@ -303,7 +304,11 @@ if (empty($isCustomer)) {
         </div>
         <label id="pet-email-field">Owner's Gmail address<input type="email" name="owner_email" id="portal-owner-email" placeholder="example@gmail.com" maxlength="150" autocomplete="email" required></label>
         <label id="pet-sms-field" hidden>Owner's mobile number<input type="tel" name="owner_phone" placeholder="09XX XXX XXXX or +639XXXXXXXXX" maxlength="30" autocomplete="tel" disabled></label>
-        <p class="portal-help pet-contact-help">Contact preference only. Verification and message delivery are not enabled yet.</p>
+        <div id="pet-email-otp" class="pet-email-otp">
+            <button type="button" class="filter" id="pet-send-email-otp">Send verification code</button>
+            <label><span id="pet-code-label">Email verification code</span><input name="email_otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit code" required></label>
+        </div>
+        <p class="portal-help pet-contact-help" id="pet-contact-help">Verify your Gmail before registering your pet.</p>
     </fieldset>
     <button type="submit" class="primary" id="portal-register-pet">Register Pet</button>
 </form>
@@ -314,6 +319,7 @@ if (empty($isCustomer)) {
         <!-- Activity shows order receipts and appointment decisions returned for this account. -->
         <section id="portal-history" aria-labelledby="portal-history-title" hidden>
             <div class="portal-heading"><div><h1 id="portal-history-title">My Activity</h1><p>Check your pickup orders and booked visits.</p></div><button type="button" class="filter" id="refresh-activity">Refresh</button></div>
+            <section class="portal-card portal-activity-calendar" id="portal-activity-calendar" aria-label="My Appointment Calendar"></section>
             <div class="portal-booking-grid">
                 <article class="portal-card"><h2>Pickup Orders</h2><div id="portal-orders"></div></article>
                 <article class="portal-card"><h2>Appointments</h2><div id="portal-appointments"></div></article>

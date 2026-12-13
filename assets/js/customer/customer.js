@@ -1911,6 +1911,194 @@ getPortal('#portal-receipt')
         receiptDialog.close();
     });
 
+// Reschedule an upcoming booking without changing its pet, service or reference.
+function openReschedule(booking) {
+    if (saving || document.getElementById('portal-reschedule-dialog')) return;
+    const [pet, service, oldDate, oldTime, , , id, , metadata] = booking;
+    const hotel = service === 'Pet Hotel Check-in';
+    const dialog = element('dialog', 'portal-card');
+    dialog.id = 'portal-reschedule-dialog';
+    dialog.style.width = 'min(440px, 90vw)';
+    dialog.setAttribute('aria-labelledby', 'reschedule-title');
+    const title = element('h2', '', 'Reschedule booking');
+    title.id = 'reschedule-title';
+    const form = element('form', 'portal-booking-form');
+    const makeField = (label, control) => {
+        const field = element('label');
+        field.append(element('span', '', label), control);
+        form.append(field);
+    };
+    const nextDate = element('input'); nextDate.type = 'date'; nextDate.required = true;
+    nextDate.value = oldDate;
+    const days = hotel ? data.hotelDays : data.days;
+    nextDate.min = days[0]?.date || oldDate;
+    nextDate.max = days[days.length - 1]?.date || oldDate;
+    makeField(hotel ? 'New check-in date' : 'New appointment date', nextDate);
+    const nextTime = element('select'); nextTime.required = true;
+    for (const slot of ['09:00', '10:00', '11:00', '13:00', '14:00']) {
+        const option = element('option', '', slot); option.value = slot; nextTime.append(option);
+    }
+    nextTime.value = oldTime;
+    makeField('New time (Philippine time)', nextTime);
+    const checkout = element('input'); checkout.type = 'date'; checkout.required = hotel;
+    if (hotel) {
+        checkout.value = metadata?.checkoutDate || '';
+        makeField('New check-out date', checkout);
+    }
+    const feedback = element('p', 'portal-help', 'Your original booking stays confirmed if the new schedule is unavailable.');
+    feedback.setAttribute('role', 'status');
+    const submit = element('button', 'primary', 'Confirm new schedule'); submit.type = 'submit';
+    const cancel = portalButton('Keep current booking', () => dialog.close());
+    form.append(feedback, submit, cancel);
+    dialog.append(title, element('p', '', pet + ' · ' + (hotel ? 'Pet Hotel' : service) + ' · ' + id), form);
+    portal.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving) return;
+        saving = true; submit.disabled = true; cancel.disabled = true;
+        feedback.textContent = 'Checking availability...';
+        try {
+            const result = await request('customer_book', {booking: {
+                pet, service, date: nextDate.value, time: nextTime.value,
+                checkoutDate: hotel ? checkout.value : '', rescheduleRef: id,
+                expectedDate: oldDate, expectedTime: oldTime, expectedCheckout: metadata?.checkoutDate || ''
+            }});
+            acceptPortal(result.portal);
+            dialog.close();
+            showPortalPage('history');
+            notice(result.notice);
+        } catch (error) { feedback.textContent = error.message; }
+        finally { saving = false; submit.disabled = false; cancel.disabled = false; renderPortal(); }
+    });
+    dialog.showModal();
+}
+
+// Personal appointment calendar (uses only this customer's portal data).
+let activityMonth = '';
+let activityDay = '';
+let activityFingerprint = '';
+const activityDateFormat = new Intl.DateTimeFormat('en-PH', {dateStyle: 'long', timeZone: 'UTC'});
+function activityToday() {
+    const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Manila', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());
+    const part = key => parts.find(p => p.type === key).value;
+    return part('year') + '-' + part('month') + '-' + part('day');
+}
+function activityTerminal(row) {
+    return ['Completed', 'Cancelled', 'Cancelled - No-show', 'Rejected', 'Request expired'].includes(row[4]);
+}
+function activityStatus(row) {
+    if (row[4] === 'Cancelled - No-show') return 'No-show';
+    if (row[4] === 'Checked in') return 'Checked In';
+    if (row[4] === 'Scheduled') {
+        const start = new Date(row[2] + 'T' + row[3] + ':00+08:00').getTime();
+        return Date.now() >= start ? 'Awaiting Check-in' : 'Confirmed';
+    }
+    return row[4] || 'Unknown';
+}
+function activityMatches(row, day) {
+    if (row[2] === day) return true;
+    // Cancelled/no-show reservations show on the original check-in date only.
+    return row[1] === 'Pet Hotel Check-in' &&
+        ['Scheduled', 'Checked in', 'Completed'].includes(row[4]) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(row[8]?.checkoutDate || '') &&
+        day >= row[2] && day <= row[8].checkoutDate;
+}
+function activityTime(value) {
+    const match = /^(\d{2}):(\d{2})$/.exec(value || '');
+    if (!match) return value || '';
+    const h = Number(match[1]);
+    return (h % 12 || 12) + ':' + match[2] + (h >= 12 ? ' PM' : ' AM');
+}
+function activityDetails(row) {
+    const hotel = row[1] === 'Pet Hotel Check-in';
+    const card = element('div', 'portal-activity-event ' + (hotel ? 'hotel-event' : 'grooming-event'));
+    const header = element('div', 'portal-activity-event-head');
+    header.append(element('strong', '', (hotel ? 'Pet Hotel' : row[1]) + ' · ' + row[0]), element('span', 'portal-activity-status', activityStatus(row)));
+    card.append(header, element('p', '', (hotel ? 'Check-in: ' : 'Appointment: ') + activityDateFormat.format(portalDateObject(row[2])) + ' · ' + activityTime(row[3])));
+    if (hotel && row[8]?.checkoutDate) {
+        card.append(element('p', '', 'Check-out: ' + activityDateFormat.format(portalDateObject(row[8].checkoutDate)) + (row[8].nights ? ' · ' + row[8].nights + (row[8].nights === 1 ? ' night' : ' nights') : '')));
+    }
+    card.append(element('p', 'portal-help', 'Reference: ' + row[6]));
+    if (row[4] === 'Cancelled - No-show') card.append(element('p', 'portal-help', 'No check-in was recorded within 15 minutes.'));
+    if (row[4] === 'Scheduled' && activityStatus(row) === 'Confirmed' && typeof openReschedule === 'function' && !saving && !data.pausedModules.includes('booking')) {
+        card.append(portalButton('Reschedule', () => openReschedule(row)));
+    }
+    if (activityCanBookAgain(row)) card.append(portalButton('Book Again', () => activityBookAgain(row)));
+    return card;
+}
+function activityCanBookAgain(row) {
+    return ['Cancelled', 'Cancelled - No-show', 'Rejected', 'Request expired', 'Completed'].includes(row[4]) &&
+        ['Grooming', 'Pet Hotel Check-in'].includes(row[1]) && !saving && !data.pausedModules.includes('booking') && data.pets.some(p => p.name === row[0]);
+}
+function activityBookAgain(row) {
+    if (!activityCanBookAgain(row)) return;
+    showPortalPage('booking');
+    const serviceButton = [...portal.querySelectorAll('[data-booking-service]')].find(button => button.dataset.bookingService === row[1]);
+    serviceButton?.click();
+    bookingForm.elements.pet.value = row[0];
+    resetHotelDates();
+    month = bookingDays()[0]?.date.slice(0, 7) || '';
+    renderPortal();
+    notice('Choose a new available date and time for your pet.');
+    refreshPortal();
+}
+function renderActivityCalendar() {
+    const target = getPortal('#portal-activity-calendar');
+    if (!target) return;
+    const today = activityToday();
+    if (!activityDay) activityDay = today;
+    if (!activityMonth) activityMonth = activityDay.slice(0, 7);
+    const rows = data.bookings.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row[2] || ''));
+    const fingerprint = JSON.stringify([activityMonth, activityDay, today, rows.map(row => [row, activityStatus(row)]), saving, data.pausedModules, data.pets.map(p => p.name)]);
+    if (fingerprint === activityFingerprint) return;
+    activityFingerprint = fingerprint;
+    target.replaceChildren();
+    const heading = element('div', 'portal-activity-heading');
+    heading.append(element('h2', '', 'My Appointment Calendar'), element('p', 'portal-help', 'Select a date to see your own appointments.'));
+    const body = element('div', 'portal-activity-layout');
+    const left = element('div', 'portal-activity-month');
+    const nav = element('div', 'portal-calendar-header');
+    const first = portalDateObject(activityMonth + '-01');
+    const move = delta => {
+        const next = new Date(first); next.setUTCMonth(next.getUTCMonth() + delta);
+        activityMonth = next.toISOString().slice(0, 7); activityDay = activityMonth + '-01'; renderActivityCalendar();
+    };
+    const back = portalButton('‹', () => move(-1)); back.setAttribute('aria-label', 'Previous month');
+    const next = portalButton('›', () => move(1)); next.setAttribute('aria-label', 'Next month');
+    nav.append(back, element('h3', '', monthFormat.format(first)), next);
+    const grid = element('div', 'portal-activity-days');
+    for (const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']) grid.append(element('span', 'portal-activity-weekday', name));
+    for (let i=0; i<first.getUTCDay(); i++) grid.append(element('span'));
+    const last = new Date(first); last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    for (let d=1; d<=last.getUTCDate(); d++) {
+        const key = activityMonth + '-' + String(d).padStart(2,'0');
+        const events = rows.filter(row => activityMatches(row,key));
+        const button = portalButton(String(d), () => { activityDay=key; renderActivityCalendar(); getPortal('#portal-activity-calendar button[data-date="'+key+'"]').focus(); }, 'portal-activity-day');
+        button.dataset.date = key;
+        button.setAttribute('aria-pressed', String(key === activityDay));
+        button.setAttribute('aria-label', activityDateFormat.format(portalDateObject(key)) + ', ' + events.length + ' appointment(s)');
+        if (key === today) button.classList.add('is-today');
+        const dots = element('span', 'portal-activity-dots');
+        if (events.some(r => !activityTerminal(r) && r[1] === 'Grooming')) dots.append(element('i','grooming-dot'));
+        if (events.some(r => !activityTerminal(r) && r[1] === 'Pet Hotel Check-in')) dots.append(element('i','hotel-dot'));
+        if (events.some(activityTerminal)) dots.append(element('i','history-dot'));
+        button.append(dots); grid.append(button);
+    }
+    const legend = element('div','portal-activity-legend');
+    for (const [cls,label] of [['grooming-dot','Grooming'],['hotel-dot','Pet Hotel'],['history-dot','Past / closed']]) {
+        const item = element('span'); item.append(element('i',cls),document.createTextNode(label)); legend.append(item);
+    }
+    left.append(nav,grid,legend,portalButton('Today',()=>{activityDay=activityToday();activityMonth=activityDay.slice(0,7);renderActivityCalendar();}));
+    const detail = element('div','portal-activity-detail');
+    detail.append(element('h3','',activityDateFormat.format(portalDateObject(activityDay))));
+    const events = rows.filter(row=>activityMatches(row,activityDay)).sort((a,b)=>a[3].localeCompare(b[3]));
+    for (const row of events) detail.append(activityDetails(row));
+    if (!events.length) detail.append(element('p','portal-help','You have no appointments on this date.'));
+    body.append(left,detail); target.append(heading,body);
+}
+
 // Lists the signed-in customer’s pickup orders and appointment statuses.
 function renderHistory() {
     const orders = getPortal('#portal-orders');
@@ -1926,21 +2114,38 @@ function renderHistory() {
         card.append(receiptButton);
         orders.append(card);
     }
-    for (const booking of [...data.bookings].reverse()) {
+    renderActivityCalendar();
+    const upcoming = element('div', 'portal-activity-group');
+    const past = element('div', 'portal-activity-group');
+    upcoming.append(element('h3', '', 'Upcoming & active'));
+    past.append(element('h3', '', 'Past & closed'));
+    appointments.append(upcoming, past);
+    const sortedBookings = [...data.bookings].sort((a,b) => (a[2]+' '+a[3]).localeCompare(b[2]+' '+b[3]));
+    const orderedBookings = [...sortedBookings.filter(row=>!activityTerminal(row)), ...sortedBookings.filter(activityTerminal).reverse()];
+    for (const booking of orderedBookings) {
+        const appointments = activityTerminal(booking) ? past : upcoming;
         const [pet, service, when, slot, status, , id, , metadata] = booking;
         const card = element('div', 'portal-history-row');
         const isHotel = service === 'Pet Hotel Check-in';
-        const displayStatus = status === 'Scheduled' ? 'Confirmed' : status;
+        const displayStatus = activityStatus(booking);
         card.append(element('strong', '', (isHotel ? 'Pet Hotel' : service) + ' · ' + pet),
             element('p', '', (isHotel ? 'Check-in: ' : '') + dayFormat.format(portalDateObject(when)) + ' · ' + slot + ' · ' + displayStatus));
         if (isHotel && metadata?.checkoutDate) {
             card.append(element('p', '', 'Check-out: ' + dayFormat.format(portalDateObject(metadata.checkoutDate)) + ' · ' + metadata.nights + (metadata.nights === 1 ? ' night' : ' nights')));
         }
+        if (status === 'Cancelled - No-show') card.append(element('p', 'portal-help', 'No check-in was recorded within 15 minutes.'));
+        if (activityCanBookAgain(booking)) card.append(portalButton('Book Again', () => activityBookAgain(booking)));
         card.append(element('p', '', id));
+        if (status === 'Scheduled' && new Date(when + 'T' + slot + ':00+08:00').getTime() > Date.now() && !data.pausedModules.includes('booking')) {
+            const button = portalButton('Reschedule', () => openReschedule(booking));
+            button.disabled = saving;
+            card.append(button);
+        }
         appointments.append(card);
     }
     if (!orders.children.length) orders.append(element('p', 'portal-help', 'No orders yet.'));
-    if (!appointments.children.length) appointments.append(element('p', 'portal-help', 'No appointments yet.'));
+    if (upcoming.children.length === 1) upcoming.append(element('p', 'portal-help', 'No upcoming appointments.'));
+    if (past.children.length === 1) past.append(element('p', 'portal-help', 'No past appointments.'));
 }
 
 // Presents the saved pet photo, species, breed and markings in either Pet Management or the appointment form.
@@ -1962,7 +2167,7 @@ function registeredPetCard(pet) {
         ['Marking', pet.marking],
         ['Owner Email', pet.notificationMethod === 'sms' ? '' : pet.ownerEmail],
         ['Owner Mobile', pet.notificationMethod === 'sms' ? pet.ownerPhone : ''],
-        ['Notifications', pet.notificationMethod === 'sms' ? 'SMS (verification pending)' : 'Email (verification pending)']
+        ['Notifications', (pet.notificationMethod === 'sms' ? 'SMS' : 'Email') + (pet.notificationVerified ? ' (verified)' : ' (verification pending)')]
     ]) {
         if (value) details.append(element('p', '', label + ': ' + value));
     }
@@ -1974,7 +2179,43 @@ function registeredPetCard(pet) {
 // Displays saved pets for the signed-in customer and an empty state when none exist.
 function renderRegisteredPets() {
     const list = getPortal('#portal-registered-pets');
-    list.replaceChildren(...data.pets.map(registeredPetCard));
+    list.replaceChildren(...data.pets.map(pet => {
+        const card = registeredPetCard(pet);
+        if (pet.notificationMethod === 'sms' && !pet.notificationVerified && pet.ownerPhone) {
+            card.append(portalButton('Send SMS code', async () => {
+                if (saving || emailOtpBusy) return;
+                emailOtpBusy = true;
+                try { const result = await request('customer_sms_otp', {contact: {phone: pet.ownerPhone}}); notice(result.notice); }
+                catch (error) { notice(error.message, true); } finally { emailOtpBusy = false; }
+            }));
+            card.append(portalButton('Verify saved mobile', async () => {
+                if (saving || emailOtpBusy) return;
+                const code = window.prompt('Enter the 6-digit SMS code:');
+                if (code === null) return;
+                if (!/^[0-9]{6}$/.test(code.trim())) { notice('Enter a valid 6-digit code.', true); return; }
+                await savePortal('customer_verify_pet_sms', {contact: {pet: pet.name, code: code.trim()}}, () => {}, 'pets');
+            }));
+        }
+        if (pet.notificationMethod !== 'sms' && !pet.notificationVerified && /^[^\s@]+@gmail\.com$/i.test(pet.ownerEmail || '')) {
+            card.append(portalButton('Send email code', async () => {
+                if (saving || emailOtpBusy) return;
+                emailOtpBusy = true;
+                try {
+                    const sent = await request('customer_email_otp', {contact: {email: pet.ownerEmail}});
+                    notice(sent.notice);
+                } catch (error) { notice(error.message, true); }
+                finally { emailOtpBusy = false; }
+            }));
+            card.append(portalButton('Verify saved email', async () => {
+                if (saving || emailOtpBusy) return;
+                const code = window.prompt('Enter the 6-digit code sent to your saved Gmail:');
+                if (code === null) return;
+                if (!/^[0-9]{6}$/.test(code.trim())) { notice('Enter a valid 6-digit code.', true); return; }
+                await savePortal('customer_verify_pet_email', {contact: {pet: pet.name, code: code.trim()}}, () => {}, 'pets');
+            }));
+        }
+        return card;
+    }));
     if (!data.pets.length) list.append(element('p', 'portal-help', 'No pets registered yet.'));
 }
 
@@ -1984,7 +2225,7 @@ function renderBookingPetDetails() {
     const details = getPortal('#booking-pet-details');
     details.hidden = !pet;
     if (pet === displayedBookingPet || (pet && displayedBookingPet &&
-        ['name', 'species', 'breed', 'marking', 'photo', 'ownerEmail', 'ownerPhone', 'notificationMethod'].every(key => pet[key] === displayedBookingPet[key]))) return;
+        ['name', 'species', 'breed', 'marking', 'photo', 'ownerEmail', 'ownerPhone', 'notificationMethod', 'notificationVerified'].every(key => pet[key] === displayedBookingPet[key]))) return;
     displayedBookingPet = pet;
     details.replaceChildren(...(pet ? [registeredPetCard(pet)] : []));
 }
@@ -2262,6 +2503,26 @@ bookingForm.addEventListener('submit', event => {
 });
 
 // Pet registration and compact notification preference
+let emailOtpBusy = false;
+const emailOtpButton = getPortal('#pet-send-email-otp');
+emailOtpButton.addEventListener('click', async () => {
+    if (emailOtpBusy || saving) return;
+    const sms = petForm.elements.notification_method.value === 'sms';
+    const email = petForm.elements.owner_email.value.trim();
+    const phone = petForm.elements.owner_phone.value.replace(/[\s-]+/g, '');
+    if (sms ? !/^(?:\+63|63|0)?9[0-9]{9}$/.test(phone) : !/^[^\s@]+@gmail\.com$/i.test(email)) { notice(sms ? 'Enter a valid Philippine mobile number.' : 'Please enter a valid Gmail address.', true); return; }
+    emailOtpBusy = true;
+    emailOtpButton.disabled = true;
+    petForm.elements.email_otp.value = '';
+    try {
+        const result = await request(sms ? 'customer_sms_otp' : 'customer_email_otp', {contact: sms ? {phone} : {email}});
+        notice(result.notice);
+        petForm.elements.email_otp.focus();
+    } catch (error) { notice(error.message, true); }
+    finally { emailOtpBusy = false; emailOtpButton.disabled = false; }
+});
+petForm.elements.owner_email.addEventListener('input', () => { petForm.elements.email_otp.value = ''; });
+petForm.elements.owner_phone.addEventListener('input', () => { petForm.elements.email_otp.value = ''; });
 function syncPetNotificationFields() {
     const sms = petForm.elements.notification_method.value === 'sms';
     const email = petForm.elements.owner_email;
@@ -2272,9 +2533,14 @@ function syncPetNotificationFields() {
     email.required = !sms;
     phone.disabled = !sms;
     phone.required = sms;
+    getPortal('#pet-email-otp').hidden = false;
+    petForm.elements.email_otp.disabled = false;
+    petForm.elements.email_otp.required = true;
+    getPortal('#pet-code-label').textContent = sms ? 'SMS verification code' : 'Email verification code';
+    getPortal('#pet-contact-help').textContent = sms ? 'Verify your mobile number before registering your pet.' : 'Verify your Gmail before registering your pet.';
 }
 petForm.addEventListener('change', event => {
-    if (event.target.name === 'notification_method') syncPetNotificationFields();
+    if (event.target.name === 'notification_method') { petForm.elements.email_otp.value = ''; syncPetNotificationFields(); }
 });
 petForm.addEventListener('reset', () => queueMicrotask(syncPetNotificationFields));
 syncPetNotificationFields();
@@ -2282,7 +2548,7 @@ syncPetNotificationFields();
 petForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = petForm.querySelector('button[type="submit"]');
-    if (button.disabled || saving) return;
+    if (button.disabled || saving || emailOtpBusy) return;
     const values = new FormData(petForm);
     const [name, breed, marking] = ['name', 'breed', 'marking'].map(key => String(values.get(key) ?? '').trim());
     const notificationMethod = values.get('notification_method');
@@ -2310,7 +2576,7 @@ petForm.addEventListener('submit', async event => {
         const photo = await prepareRecordPhoto(values.get('photo'));
         await savePortal('customer_register_pet', {
             pet: {name, species: values.get('species'), breed, marking, photo,
-                notificationMethod, ownerEmail, ownerPhone}
+                notificationMethod, ownerEmail, ownerPhone, emailOtp: String(values.get('email_otp') ?? '').trim()}
         }, () => { petForm.reset(); syncPetNotificationFields(); }, 'pets');
     } catch (error) {
         notice(error.message || 'Choose a readable picture of your pet.', true);
