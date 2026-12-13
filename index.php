@@ -509,7 +509,7 @@ function salesPicker(string $id): void {
 
 <?php elseif ($isCustomer): ?>
 
-<?php require __DIR__ . '/views/customer.php'; ?>
+<?php require __DIR__ . '/modules/customer/views/customer.php'; ?>
 
 <?php else: ?>
 
