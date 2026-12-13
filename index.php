@@ -223,7 +223,7 @@ function salesPicker(string $id): void {
 
 <script src="assets/js/requests.js?v=<?= filemtime(__DIR__ . '/assets/js/requests.js') ?>" defer></script>
 
-<script src="assets/js/categories.js?v=<?= filemtime(__DIR__ . '/assets/js/categories.js') ?>" defer></script>
+<script src="assets/js/admin/categories.js?v=<?= filemtime(__DIR__ . '/assets/js/admin/categories.js') ?>" defer></script>
 
 <script src="assets/js/customer-admin.js?v=<?= filemtime(__DIR__ . '/assets/js/customer-admin.js') ?>" defer></script>
 
@@ -231,7 +231,7 @@ function salesPicker(string $id): void {
 
 <script src="assets/js/staff.js" defer></script>
 
-<script src="assets/js/admin-history.js?v=<?= filemtime(__DIR__ . '/assets/js/admin-history.js') ?>" defer></script>
+<script src="assets/js/admin/admin-history.js?v=<?= filemtime(__DIR__ . '/assets/js/admin/admin-history.js') ?>" defer></script>
 
 <?php endif; ?>
 
@@ -1022,7 +1022,7 @@ function salesPicker(string $id): void {
                         ↓ Download PDF
                     </button>
 
-                    <?php require __DIR__ . '/views/category-dialog.php'; ?>
+                    <?php require __DIR__ . '/modules/admin/views/category-dialog.php'; ?>
 
                     <?php endif; ?>
 
@@ -1158,7 +1158,7 @@ function salesPicker(string $id): void {
         <?php require __DIR__ . '/views/retail.php'; ?>
 
         <?php if ($isAdmin)
-            require __DIR__ . '/views/admin-history.php';
+            require __DIR__ . '/modules/admin/views/admin-history.php';
         ?>
 
         <?php if (!$isAdmin): ?>
@@ -1240,7 +1240,7 @@ function salesPicker(string $id): void {
 
             <?php if ($isAdmin): ?>
 
-            <?php require __DIR__ . '/views/staff-accounts.php'; ?>
+            <?php require __DIR__ . '/modules/shared/views/staff-accounts.php'; ?>
 
             <section id="customer-management"
                 class="staff-accounts"
@@ -1597,7 +1597,7 @@ function salesPicker(string $id): void {
 
 </section>
 
-<?php require __DIR__ . '/views/staff-account-dialog.php'; ?>
+<?php require __DIR__ . '/modules/shared/views/staff-account-dialog.php'; ?>
 
 <?php endif; ?>
 

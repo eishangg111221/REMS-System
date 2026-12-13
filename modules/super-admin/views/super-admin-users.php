@@ -20,8 +20,8 @@ try {
 
 <h1>User Management</h1>
 
-<?php require __DIR__ . '/../../../views/staff-accounts.php'; ?>
-<?php require __DIR__ . '/../../../views/staff-account-dialog.php'; ?>
+<?php require __DIR__ . '/../../shared/views/staff-accounts.php'; ?>
+<?php require __DIR__ . '/../../shared/views/staff-account-dialog.php'; ?>
 
 <!-- Administrator Accounts -->
 <section class="staff-accounts" aria-labelledby="administrator-accounts-heading">
