@@ -981,4 +981,323 @@
         margin-top: 42px;
     }
 }
+
 }
+/* Customer category filter */
+
+.portal-shop-filters {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.portal-shop-filters .portal-search {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 0;
+}
+
+.portal-category-filter {
+    width: 190px;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: 1px solid var(--retail-line);
+    border-radius: 7px;
+    background: var(--retail-paper);
+    color: var(--retail-ink);
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    outline: none;
+}
+
+.portal-category-filter:hover {
+    border-color: #c4572e;
+}
+
+.portal-category-filter:focus {
+    border-color: #c4572e;
+    box-shadow: 0 0 0 3px rgba(196, 87, 46, 0.10);
+}
+
+/* Mobile view */
+
+@media (max-width: 600px) {
+
+    .portal-shop-filters {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .portal-shop-filters .portal-search,
+    .portal-category-filter {
+        width: 100%;
+    }
+}
+/* Booking service cards */
+
+.portal-service-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.portal-service-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 24px 16px;
+    border: 1px solid var(--retail-line);
+    border-radius: 12px;
+    background: var(--retail-paper);
+    color: var(--retail-ink);
+    cursor: pointer;
+    transition: 0.2s ease;
+    font-family: inherit;
+}
+
+.portal-service-card:hover {
+    border-color: #c68b3d;
+    transform: translateY(-2px);
+}
+
+.portal-service-card[aria-pressed="true"] {
+    border-color: #c68b3d;
+    background: #fff1d8;
+    box-shadow: 0 3px 12px rgba(140, 90, 40, 0.10);
+}
+
+.portal-service-card .service-icon {
+    font-size: 34px;
+}
+
+.portal-service-card strong {
+    font-size: 19px;
+}
+
+.portal-service-card small {
+    color: var(--retail-muted);
+    font-size: 13px;
+}
+
+/* Pet Hotel duration */
+
+.portal-stay-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px;
+    margin-top: 12px;
+    background: #fff1d8;
+    border: 1px solid #ead1a4;
+    border-radius: 8px;
+}
+
+.portal-stay-summary strong {
+    color: #ad4e2b;
+}
+
+#portal-hotel-fields[hidden] {
+    display: none;
+}
+
+@media (max-width: 520px) {
+
+    .portal-service-options {
+        gap: 8px;
+    }
+
+    .portal-service-card {
+        padding: 16px 8px;
+    }
+
+    .portal-service-card strong {
+        font-size: 16px;
+    }
+
+}
+
+/* REMS HOTEL RANGE V1 */
+#portal-hotel-fields .hotel-range-original-input { display: none !important; }
+.hotel-range-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+.hotel-range-date { border: 1px solid var(--retail-line, #e5d9cc); background: #fffaf2; border-radius: 9px; padding: 11px; display: grid; gap: 5px; }
+.hotel-range-date small { color: #80694f; font-weight: 500; }
+.hotel-range-date strong { font-size: 13px; color: #4e3223; overflow-wrap: anywhere; }
+.hotel-range-reset { background: transparent; border: 0; padding: 5px 0 9px; text-decoration: underline; color: #795032; cursor: pointer; }
+.hotel-range-reset:disabled { opacity: .5; cursor: default; }
+.hotel-range-calendar .calendar-day.hotel-range-middle { background: #f9e7c3; border-color: #f0d7a7; color: #533a27; font-weight: 500; }
+.hotel-range-calendar .calendar-day.hotel-range-start,
+.hotel-range-calendar .calendar-day.hotel-range-end { background: #9a542d; border-color: #9a542d; color: #fff; font-weight: 700; border-radius: 999px; }
+.hotel-range-calendar .calendar-day:focus-visible { outline: 2px solid #8c4c2b; outline-offset: 2px; }
+/* END REMS HOTEL RANGE V1 */
+
+.portal-service-picker {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.portal-service-card {
+    border: 1.5px solid #e6d6be;
+    background: #fff;
+    border-radius: 18px;
+    padding: 28px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s ease;
+    min-height: 150px;
+}
+
+.portal-service-card:hover {
+    border-color: #d89a3d;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+    transform: translateY(-1px);
+}
+
+.portal-service-card.active {
+    background: #fff4dd;
+    border-color: #d89a3d;
+    box-shadow: 0 10px 24px rgba(216, 154, 61, 0.14);
+}
+
+.portal-service-card strong {
+    font-size: 17px;
+    line-height: 1.2;
+    color: #2e2016;
+}
+
+.portal-service-card small {
+    font-size: 14px;
+    color: #8a6a56;
+}
+
+.portal-service-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 2px;
+}
+
+.portal-service-icon svg {
+    width: 40px;
+    height: 40px;
+    display: block;
+}
+
+.portal-service-icon.grooming {
+    color: #c96c3c;
+    background: linear-gradient(180deg, #fff1ea 0%, #ffe4d7 100%);
+}
+
+.portal-service-icon.hotel {
+    color: #b9772e;
+    background: linear-gradient(180deg, #fff6e8 0%, #ffe7be 100%);
+}
+
+@media (max-width: 768px) {
+    .portal-service-picker {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* REMS SERVICE DESIGN V3 */
+
+#customer-portal .portal-service-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+#customer-portal .portal-service-options .portal-service-card {
+    appearance: none;
+    width: 100%;
+    min-height: 155px;
+    padding: 22px 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    border: 1px solid #e4d9ce;
+    border-radius: 14px;
+    background: #fffdf9;
+    color: #38251a;
+    font-family: inherit;
+    text-align: center;
+    cursor: pointer;
+    transition: background .2s, border-color .2s;
+}
+
+#customer-portal .portal-service-options .portal-service-card:hover {
+    background: #fff7e9;
+    border-color: #d89a3d;
+}
+
+#customer-portal .portal-service-options .portal-service-card[aria-pressed="true"] {
+    background: #fff1d8;
+    border-color: #d89a3d;
+    box-shadow: 0 4px 12px rgba(150, 95, 40, .08);
+}
+
+#customer-portal .portal-service-icon {
+    width: 58px;
+    height: 58px;
+    display: grid;
+    place-items: center;
+    border-radius: 14px;
+    background: #f5e5d1;
+    color: #a66435;
+}
+
+#customer-portal .portal-service-icon svg {
+    width: 36px;
+    height: 36px;
+    display: block;
+}
+
+#customer-portal .portal-service-card strong {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+    color: #38251a;
+}
+
+#customer-portal .portal-service-card small {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: #806653;
+    line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+    #customer-portal .portal-service-options {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* REMS PET CONTACT V1 */
+#portal-pet-form .pet-contact-options {min-width:0; margin:2px 0; padding:10px 0 0; border:0; border-top:1px solid #e4d9ce; display:grid; gap:8px;}
+#portal-pet-form .pet-contact-options legend {font-size:13px; font-weight:600; padding:0 6px 0 0; color:#38251a;}
+#portal-pet-form .pet-contact-choices {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+#portal-pet-form .pet-contact-choices label {display:flex; align-items:center; gap:6px; padding:7px 9px; border:1px solid #e4d9ce; border-radius:6px; background:#fffdf9; cursor:pointer;}
+#portal-pet-form .pet-contact-choices label:has(input:checked) {background:#fff0d5; border-color:#c28c49;}
+#portal-pet-form .pet-contact-choices input {width:15px; height:15px; margin:0; padding:0; min-height:0; accent-color:#99582f; flex:0 0 auto;}
+#portal-pet-form .pet-contact-choices svg {width:16px; height:16px; color:#99582f; flex:0 0 auto;}
+#portal-pet-form [hidden] {display:none !important;}
+#portal-pet-form .pet-contact-help {margin:0; font-size:11px; line-height:1.4;}
+#portal-pet-form #portal-register-pet {display:block; width:100%; min-height:40px; margin-top:3px;}

@@ -1,4 +1,4 @@
-﻿/* Customer portal controller. It handles catalog variants, pickup checkout, pet registration, appointment requests and the notification inbox. */
+/* Customer portal controller. It handles catalog variants, pickup checkout, pet registration, appointment requests and the notification inbox. */
 
 const portal = document.querySelector('#customer-portal');
 const getPortal = selector => portal.querySelector(selector);
@@ -17,7 +17,7 @@ const receiptDialog = getPortal('#portal-receipt');
 // Cart keys are exact inventory variant IDs so two sizes of the same product can be reserved separately.
 const cart = new Map();
 const shopVariantSelections = new Map();
-let data = { products: [], days: [], orders: [], bookings: [], pets: [], ready: false,
+let data = { products: [], days: [], hotelDays: [], hotelCapacity: 0, orders: [], bookings: [], pets: [], ready: false,
     pausedModules: JSON.parse(portal.dataset.pausedModules) };
 let date = '';
 let time = '';
@@ -290,11 +290,50 @@ function adjustCart(id, delta) {
     }
 }
 
+/// Category filter
+function updateShopCategoryFilter() {
+
+    const select = getPortal('#portal-category-filter');
+    const selected = select.value;
+
+    const categories = [...new Set(
+        data.products
+            .map(product => String(product.category ?? '').trim())
+            .filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b));
+
+    const current = [...select.options]
+        .slice(1)
+        .map(option => option.value);
+
+    if (JSON.stringify(current) !== JSON.stringify(categories)) {
+
+        select.replaceChildren(
+            new Option('All Categories', '')
+        );
+
+        for (const category of categories) {
+
+            select.add(
+                new Option(category, category)
+            );
+        }
+
+        select.value = categories.includes(selected)
+            ? selected
+            : '';
+    }
+
+    return select.value;
+}
+
 // Combined stock in catalog
 function renderShopCatalog() {
 
     const query = getPortal('#portal-search')
         .value.toLowerCase().trim();
+
+    const category = updateShopCategoryFilter();
 
     const list = getPortal('#portal-products');
 
@@ -317,22 +356,34 @@ function renderShopCatalog() {
 
             return {
                 ...selected,
+
                 name:
                     selected.productName ??
                     selected.name,
+
                 label: selected.name,
+
                 stock: customerFefoStock(product)
             };
         });
 
+    // Search and category filter
     const matches = groupCatalogVariants(
         variants,
 
-        variant =>
-            (
+        variant => {
+
+            const matchesSearch = (
                 variant.label + ' ' +
                 variant.category
-            ).toLowerCase().includes(query),
+            ).toLowerCase().includes(query);
+
+            const matchesCategory =
+                category === '' ||
+                String(variant.category).trim() === category;
+
+            return matchesSearch && matchesCategory;
+        },
 
         shopVariantSelections
     );
@@ -345,6 +396,7 @@ function renderShopCatalog() {
             element(
                 'p',
                 'operation-empty',
+
                 data.ready
                     ? 'No matching products.'
                     : 'The catalog is getting ready.'
@@ -690,45 +742,117 @@ function monthOffset(offset) {
     return start.toISOString().slice(0, 7);
 }
 
-// Draws available appointment dates and prevents selecting days without bookable slots.
+// Select the availability for the chosen service.
+function isHotelBooking() {
+    return bookingForm.elements.service.value === 'Pet Hotel Check-in';
+}
+
+function bookingDays() {
+    return isHotelBooking() ? (data.hotelDays ?? []) : data.days;
+}
+
+// Validate every reserved night, excluding checkout day.
+function hotelNightsAvailable(days, start, end, maxDate, capacity) {
+    if (!(capacity > 0) || !start || !end || !maxDate || end <= start || end > maxDate) return false;
+    const from = portalDateObject(start);
+    const to = portalDateObject(end);
+    if (!Number.isFinite(+from) || !Number.isFinite(+to) ||
+        from.toISOString().slice(0, 10) !== start || to.toISOString().slice(0, 10) !== end) return false;
+    const byDate = new Map(days.map(day => [day.date, day.remaining]));
+    for (const day = from; day < to; day.setUTCDate(day.getUTCDate() + 1)) {
+        if (!(byDate.get(day.toISOString().slice(0, 10)) > 0)) return false;
+    }
+    return true;
+}
+
+// Pet Hotel range selection: first click check-in, second click check-out.
+function hotelRangeEnd() {
+    return getPortal('#portal-hotel-checkout').value;
+}
+
+function resetHotelDates() {
+    date = '';
+    time = '';
+    getPortal('#portal-hotel-checkout').value = '';
+}
+
+function calendarDateAvailable(value, days, hotel, checkout) {
+    if (!data.ready || saving || data.pausedModules.includes('booking')) return false;
+    const canStart = days.get(value)?.slots.some(slot => slot.available) ?? false;
+    if (!hotel) return canStart;
+    if (!bookingForm.elements.pet.value || Number(data.hotelCapacity) < 1) return false;
+    if (date && !checkout && value > date) {
+        return hotelNightsAvailable(data.hotelDays ?? [], date, value,
+            data.hotelMaxCheckoutDate, Number(data.hotelCapacity));
+    }
+    return canStart || value === date;
+}
+
+// Calendar uses the existing server-provided availability for each service.
 function renderCalendar() {
     const calendar = getPortal('#calendar-days');
     calendar.replaceChildren();
-    if (!month || !data.days.length) {
+    const availableDays = bookingDays();
+    const hotel = isHotelBooking();
+    const checkout = hotel ? hotelRangeEnd() : '';
+    calendar.classList.toggle('hotel-range-calendar', hotel);
+    if (!month || !availableDays.length) {
         getPortal('#month-back').disabled = getPortal('#month-next').disabled = true;
         return;
     }
-    const days = new Map(data.days.map(row => [row.date, row]));
+    const days = new Map(availableDays.map(row => [row.date, row]));
     const first = portalDateObject(month + '-01');
+    const lastDate = hotel ? (data.hotelMaxCheckoutDate || availableDays.at(-1).date) : availableDays.at(-1).date;
     getPortal('#calendar-month').textContent = monthFormat.format(first);
-    getPortal('#month-back').disabled = month <= data.days[0].date.slice(0, 7);
-    getPortal('#month-next').disabled = month >= data.days.at(-1).date.slice(0, 7);
+    getPortal('#month-back').disabled = saving || month <= availableDays[0].date.slice(0, 7);
+    getPortal('#month-next').disabled = saving || month >= lastDate.slice(0, 7);
     for (const weekday of ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']) calendar.append(element('span', 'calendar-weekday', weekday));
     for (let i = 0; i < first.getUTCDay(); i++) calendar.append(element('span'));
     for (let cursor = first; cursor.toISOString().slice(0, 7) === month; cursor.setUTCDate(cursor.getUTCDate() + 1)) {
         const value = cursor.toISOString().slice(0, 10);
-        const available = data.ready && (days.get(value)?.slots.some(slot => slot.available) ?? false);
+        const available = calendarDateAvailable(value, days, hotel, checkout);
+        const isStart = value === date;
+        const isEnd = hotel && value === checkout;
+        const inRange = hotel && checkout && value > date && value < checkout;
         const dateButton = portalButton(cursor.getUTCDate(), () => {
-            date = value;
-            time = '';
+            if (!calendarDateAvailable(value, days, hotel, hotel ? hotelRangeEnd() : '')) return;
+            if (hotel && date && !hotelRangeEnd() && value > date) {
+                getPortal('#portal-hotel-checkout').value = value;
+            } else if (hotel && value === date && !hotelRangeEnd()) {
+                resetHotelDates();
+            } else {
+                date = value;
+                time = '';
+                getPortal('#portal-hotel-checkout').value = '';
+            }
             renderCalendar();
             renderSlots();
-            getPortal('#booking-slots button:not(:disabled)')?.focus();
+            if (hotel) {
+                calendar.querySelector('[data-date="' + value + '"]')?.focus();
+            } else {
+                getPortal('#booking-slots button:not(:disabled)')?.focus();
+            }
         }, 'calendar-day');
+        dateButton.dataset.date = value;
         dateButton.disabled = !available;
-        dateButton.setAttribute('aria-label', dayFormat.format(cursor) + (available ? '' : ', unavailable'));
-        dateButton.setAttribute('aria-pressed', value === date ? 'true' : 'false');
+        dateButton.classList.toggle('hotel-range-start', hotel && isStart);
+        dateButton.classList.toggle('hotel-range-end', hotel && isEnd);
+        dateButton.classList.toggle('hotel-range-middle', Boolean(inRange));
+        dateButton.setAttribute('aria-label', dayFormat.format(cursor) +
+            (hotel && isStart ? ', check-in' : isEnd ? ', check-out' : inRange ? ', reserved night in selected stay' : '') +
+            (available ? '' : ', unavailable for selection'));
+        dateButton.setAttribute('aria-pressed', isStart || isEnd || inRange ? 'true' : 'false');
         calendar.append(dateButton);
     }
 }
 
 // Displays the chosen day’s appointment times and keeps the current slot selection visible.
 function renderSlots() {
-    const selected = data.days.find(day => day.date === date);
+    const selected = bookingDays().find(day => day.date === date);
     const area = getPortal('#booking-slots');
     area.replaceChildren();
     getPortal('#booking-selected-date').textContent = selected ? dayFormat.format(portalDateObject(date)) + ' · ' +
-        selected.remaining + ' booking(s) left' : 'Choose a date to see available times.';
+        selected.remaining + (isHotelBooking() ? ' accommodation(s) left for this night' : ' booking(s) left') : 'Choose a date to see available times.';
     for (const slot of selected?.slots ?? []) {
         const button = portalButton(slot.time, () => {
             time = slot.time;
@@ -742,11 +866,63 @@ function renderSlots() {
     updateBookingSubmit();
 }
 
-// Enables the appointment request only when a saved pet and an available time are selected.
+// Replace manual checkout typing with a calendar-controlled date summary.
+function setupHotelRange() {
+    const checkout = getPortal('#portal-hotel-checkout');
+    const fields = getPortal('#portal-hotel-fields');
+    const label = checkout.closest('label') || fields.querySelector('label[for="portal-hotel-checkout"]');
+    if (label) label.classList.add('hotel-range-original-input');
+    checkout.type = 'hidden';
+    checkout.required = false;
+    const summary = element('div', 'hotel-range-summary');
+    const makeDate = (label, id) => {
+        const item = element('div', 'hotel-range-date');
+        const value = element('strong', '', 'Select date');
+        value.id = id;
+        item.append(element('small', '', label), value);
+        return item;
+    };
+    summary.append(makeDate('Check-in', 'hotel-range-checkin'), makeDate('Check-out', 'hotel-range-checkout'));
+    const reset = portalButton('Clear dates', () => {
+        if (saving) return;
+        resetHotelDates();
+        renderCalendar();
+        renderSlots();
+    }, 'hotel-range-reset');
+    reset.id = 'hotel-range-reset';
+    fields.prepend(summary, reset);
+}
+
 function updateBookingSubmit() {
-    const selected = data.days.find(day => day.date === date);
-    getPortal('#portal-book').disabled = saving || !data.ready || !bookingForm.elements.pet.value ||
-        !selected?.slots.some(slot => slot.time === time && slot.available);
+    const selected = bookingDays().find(day => day.date === date);
+    const isHotel = isHotelBooking();
+    const checkout = getPortal('#portal-hotel-checkout');
+    const setup = getPortal('#portal-hotel-setup-notice');
+    const capacity = Number(data.hotelCapacity ?? 0);
+    const maxDate = data.hotelMaxCheckoutDate ?? '';
+    const petSelected = Boolean(bookingForm.elements.pet.value);
+    let nights = 0;
+    let stayAvailable = false;
+    if (!isHotel || !date) checkout.value = '';
+    if (isHotel && date && checkout.value) {
+        stayAvailable = hotelNightsAvailable(data.hotelDays ?? [], date, checkout.value, maxDate, capacity);
+        nights = Math.round((portalDateObject(checkout.value) - portalDateObject(date)) / 86400000);
+    }
+    getPortal('#hotel-range-checkin').textContent = isHotel && date ? dayFormat.format(portalDateObject(date)) : 'Select date';
+    getPortal('#hotel-range-checkout').textContent = isHotel && checkout.value ? dayFormat.format(portalDateObject(checkout.value)) : 'Select date';
+    getPortal('#hotel-range-reset').disabled = saving || !date;
+    getPortal('#portal-stay-nights').textContent = Math.max(0, nights) + (nights === 1 ? ' night' : ' nights');
+    const instruction = capacity < 1 ? 'Pet Hotel availability is not configured yet.' :
+        !petSelected ? 'Select your pet first.' :
+        !date ? 'Select a check-in date on the calendar.' :
+        !checkout.value ? 'Select a later check-out date on the same calendar.' :
+        !stayAvailable ? 'One or more selected nights are unavailable. Clear dates and try again.' :
+        !time ? 'All nights available. Choose a check-in time.' : 'Accommodation is available for all selected nights.';
+    if (setup) setup.textContent = instruction;
+    getPortal('#booking-calendar-help').textContent = isHotel ? instruction : 'Choose an available appointment date.';
+    getPortal('#portal-book').disabled = saving || !data.ready || data.pausedModules.includes('booking') ||
+        !petSelected || !selected?.slots.some(slot => slot.time === time && slot.available) ||
+        (isHotel && !stayAvailable);
 }
 
 // Displays the pickup receipt details and prepares the same text for download and printing.
@@ -1751,11 +1927,16 @@ function renderHistory() {
         orders.append(card);
     }
     for (const booking of [...data.bookings].reverse()) {
-        const [pet, service, when, slot, status, , id] = booking;
+        const [pet, service, when, slot, status, , id, , metadata] = booking;
         const card = element('div', 'portal-history-row');
-        card.append(element('strong', '', service + ' · ' + pet),
-            element('p', '', dayFormat.format(portalDateObject(when)) + ' · ' + slot + ' · ' + status),
-            element('p', '', id));
+        const isHotel = service === 'Pet Hotel Check-in';
+        const displayStatus = status === 'Scheduled' ? 'Confirmed' : status;
+        card.append(element('strong', '', (isHotel ? 'Pet Hotel' : service) + ' · ' + pet),
+            element('p', '', (isHotel ? 'Check-in: ' : '') + dayFormat.format(portalDateObject(when)) + ' · ' + slot + ' · ' + displayStatus));
+        if (isHotel && metadata?.checkoutDate) {
+            card.append(element('p', '', 'Check-out: ' + dayFormat.format(portalDateObject(metadata.checkoutDate)) + ' · ' + metadata.nights + (metadata.nights === 1 ? ' night' : ' nights')));
+        }
+        card.append(element('p', '', id));
         appointments.append(card);
     }
     if (!orders.children.length) orders.append(element('p', 'portal-help', 'No orders yet.'));
@@ -1771,11 +1952,21 @@ function registeredPetCard(pet) {
         picture.alt = 'Photo of ' + pet.name;
         card.append(picture);
     }
+
     const details = element('div');
     details.append(element('strong', '', pet.name));
-    for (const [label, value] of [['Species', pet.species], ['Breed', pet.breed], ['Marking', pet.marking]]) {
+
+    for (const [label, value] of [
+        ['Species', pet.species],
+        ['Breed', pet.breed],
+        ['Marking', pet.marking],
+        ['Owner Email', pet.notificationMethod === 'sms' ? '' : pet.ownerEmail],
+        ['Owner Mobile', pet.notificationMethod === 'sms' ? pet.ownerPhone : ''],
+        ['Notifications', pet.notificationMethod === 'sms' ? 'SMS (verification pending)' : 'Email (verification pending)']
+    ]) {
         if (value) details.append(element('p', '', label + ': ' + value));
     }
+
     card.append(details);
     return card;
 }
@@ -1793,7 +1984,7 @@ function renderBookingPetDetails() {
     const details = getPortal('#booking-pet-details');
     details.hidden = !pet;
     if (pet === displayedBookingPet || (pet && displayedBookingPet &&
-        ['name', 'species', 'breed', 'marking', 'photo'].every(key => pet[key] === displayedBookingPet[key]))) return;
+        ['name', 'species', 'breed', 'marking', 'photo', 'ownerEmail', 'ownerPhone', 'notificationMethod'].every(key => pet[key] === displayedBookingPet[key]))) return;
     displayedBookingPet = pet;
     details.replaceChildren(...(pet ? [registeredPetCard(pet)] : []));
 }
@@ -1808,6 +1999,7 @@ function renderBookingPets() {
         select.value = names.includes(selected) ? selected : '';
     }
     select.disabled = !names.length;
+    if (isHotelBooking() && !select.value) resetHotelDates();
     getPortal('#booking-pet-help').hidden = Boolean(names.length);
     renderBookingPetDetails();
 }
@@ -1815,11 +2007,16 @@ function renderBookingPets() {
 // Stores the latest server response and clears an appointment date or time if it is no longer available.
 function acceptPortal(portalData) {
     data = portalData;
-    const firstMonth = data.days[0]?.date.slice(0, 7) ?? '';
-    const lastMonth = data.days.at(-1)?.date.slice(0, 7) ?? '';
+    const days = bookingDays();
+    const firstMonth = days[0]?.date.slice(0, 7) ?? '';
+    const lastMonth = (isHotelBooking() ? data.hotelMaxCheckoutDate || days.at(-1)?.date : days.at(-1)?.date)?.slice(0, 7) ?? '';
     if (!month || month < firstMonth || month > lastMonth) month = firstMonth;
-    const day = data.days.find(day => day.date === date);
-    if (!day?.slots.some(slot => slot.available)) date = '';
+    const day = days.find(day => day.date === date);
+    if (!day?.slots.some(slot => slot.available)) resetHotelDates();
+    if (isHotelBooking() && date && hotelRangeEnd() && !hotelNightsAvailable(
+        data.hotelDays ?? [], date, hotelRangeEnd(), data.hotelMaxCheckoutDate, Number(data.hotelCapacity))) {
+        getPortal('#portal-hotel-checkout').value = '';
+    }
     if (!date || !day.slots.some(slot => slot.time === time && slot.available)) time = '';
 }
 
@@ -1852,6 +2049,7 @@ function renderNotifications() {
 
 // Renders the active customer tab and shows maintenance feedback for paused booking or pickup features.
 function renderPortal() {
+
     renderNotifications();
     const bookingPaused = data.pausedModules.includes('booking');
     getPortal('#portal-shop').hidden = activePage !== 'shop';
@@ -1926,11 +2124,85 @@ for (const button of portal.querySelectorAll('[data-portal-page]')) {
 }
 for (const id of ['#portal-refresh', '#refresh-activity']) getPortal(id).addEventListener('click', refreshPortal);
 getPortal('#portal-search').addEventListener('input', renderShopCatalog);
+
+getPortal('#portal-category-filter').addEventListener('change', renderShopCatalog);
+// Switch booking service
+for (const button of portal.querySelectorAll(
+    '[data-booking-service]'
+)) {
+
+    button.addEventListener('click', () => {
+
+        if (saving) return;
+
+        const service =
+            button.dataset.bookingService;
+
+        const isHotel =
+            service === 'Pet Hotel Check-in';
+
+        bookingForm.elements.service.value =
+            service;
+
+        for (const option of portal.querySelectorAll(
+            '[data-booking-service]'
+        )) {
+
+            option.setAttribute(
+                'aria-pressed',
+                option === button ? 'true' : 'false'
+            );
+        }
+
+        getPortal('#booking-form-title').textContent =
+            isHotel
+                ? 'Pet Hotel Reservation'
+                : 'Grooming Appointment';
+
+        getPortal('#portal-hotel-fields').hidden =
+            !isHotel;
+
+        getPortal('#booking-calendar-help').textContent =
+            isHotel
+                ? 'Choose your preferred check-in date.'
+                : 'Choose an available appointment date.';
+
+        getPortal('#portal-book').textContent =
+            isHotel
+                ? 'Book Pet Hotel'
+                : 'Book Grooming';
+
+        // Reset schedule
+        date = '';
+        time = '';
+
+        getPortal('#portal-hotel-checkout').value = '';
+
+        notice('');
+        const days = bookingDays();
+        const last = (isHotel ? data.hotelMaxCheckoutDate || days.at(-1)?.date : days.at(-1)?.date)?.slice(0, 7);
+        if (last && month > last) month = last;
+
+        renderCalendar();
+        renderSlots();
+        updateBookingSubmit();
+    });
+}
+
+// Set up the calendar-controlled date range.
+setupHotelRange();
+    
 getPortal('#month-back').addEventListener('click', () => { month = monthOffset(-1); renderCalendar(); });
 getPortal('#month-next').addEventListener('click', () => { month = monthOffset(1); renderCalendar(); });
 bookingForm.elements.pet.addEventListener('change', () => {
     renderBookingPetDetails();
-    updateBookingSubmit();
+    if (isHotelBooking()) {
+        resetHotelDates();
+        renderCalendar();
+        renderSlots();
+    } else {
+        updateBookingSubmit();
+    }
 });
 
 // Creates an idempotency token so retrying the same pickup reservation does not reserve stock again.
@@ -1968,25 +2240,68 @@ getPortal('#portal-order').addEventListener('click', () => {
     });
 });
 
-// Submit the selected pet and slot. The server verifies ownership and availability again.
+// Submit the selected service
 bookingForm.addEventListener('submit', event => {
     event.preventDefault();
-    if (!date || !time || !bookingForm.elements.pet.value) return;
+    updateBookingSubmit();
+    if (saving || getPortal('#portal-book').disabled) return;
     const values = new FormData(bookingForm);
-    savePortal('customer_book', { booking: {
-        date, time, service: values.get('service'), pet: values.get('pet')
-    } }, () => { date = time = ''; bookingForm.reset(); });
+    const booking = {
+        date,
+        time,
+        service: values.get('service'),
+        pet: values.get('pet')
+    };
+    if (isHotelBooking()) booking.checkoutDate = getPortal('#portal-hotel-checkout').value;
+    savePortal('customer_book', { booking }, () => {
+        date = '';
+        time = '';
+        bookingForm.elements.pet.value = '';
+        getPortal('#portal-hotel-checkout').value = '';
+    });
 });
 
-// Resize the pet image before submitting it alongside the required profile fields.
+// Pet registration and compact notification preference
+function syncPetNotificationFields() {
+    const sms = petForm.elements.notification_method.value === 'sms';
+    const email = petForm.elements.owner_email;
+    const phone = petForm.elements.owner_phone;
+    getPortal('#pet-email-field').hidden = sms;
+    getPortal('#pet-sms-field').hidden = !sms;
+    email.disabled = sms;
+    email.required = !sms;
+    phone.disabled = !sms;
+    phone.required = sms;
+}
+petForm.addEventListener('change', event => {
+    if (event.target.name === 'notification_method') syncPetNotificationFields();
+});
+petForm.addEventListener('reset', () => queueMicrotask(syncPetNotificationFields));
+syncPetNotificationFields();
+
 petForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = petForm.querySelector('button[type="submit"]');
     if (button.disabled || saving) return;
     const values = new FormData(petForm);
-    const [name, breed, marking] = ['name', 'breed', 'marking'].map(field => values.get(field).trim());
+    const [name, breed, marking] = ['name', 'breed', 'marking'].map(key => String(values.get(key) ?? '').trim());
+    const notificationMethod = values.get('notification_method');
+    const ownerEmail = String(values.get('owner_email') ?? '').trim();
+    const ownerPhone = String(values.get('owner_phone') ?? '').replace(/[\s-]+/g, '');
     if (!name || !breed || !marking) {
         notice('Enter a pet name, breed, and marking.', true);
+        return;
+    }
+    if (!['email', 'sms'].includes(notificationMethod)) {
+        notice('Choose Email or SMS.', true);
+        return;
+    }
+    if (notificationMethod === 'email' && !/^[^\s@]+@gmail\.com$/i.test(ownerEmail)) {
+        notice('Please enter a valid Gmail address.', true);
+        return;
+    }
+    if (notificationMethod === 'sms' && !/^(?:\+63|63|0)?9[0-9]{9}$/.test(ownerPhone)) {
+        notice('Enter a valid Philippine mobile number.', true);
         return;
     }
     button.disabled = true;
@@ -1994,8 +2309,9 @@ petForm.addEventListener('submit', async event => {
     try {
         const photo = await prepareRecordPhoto(values.get('photo'));
         await savePortal('customer_register_pet', {
-            pet: { name, species: values.get('species'), breed, marking, photo }
-        }, () => petForm.reset(), 'pets');
+            pet: {name, species: values.get('species'), breed, marking, photo,
+                notificationMethod, ownerEmail, ownerPhone}
+        }, () => { petForm.reset(); syncPetNotificationFields(); }, 'pets');
     } catch (error) {
         notice(error.message || 'Choose a readable picture of your pet.', true);
     } finally {
@@ -2003,12 +2319,15 @@ petForm.addEventListener('submit', async event => {
     }
 });
 
+// Load customer data
 renderPortal();
 refreshPortal();
-// Refresh customer data only when this tab is visible so notifications and availability stay current.
+
+// Refresh while the tab is visible
 setInterval(() => {
     if (!document.hidden) refreshPortal();
 }, 10000);
+
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) refreshPortal();
 });

@@ -1,9 +1,80 @@
 <?php
-// Appointment status ansitions, reminder scheduling, no-show processing and customer inbox entries. Appointment rows use pet, service, date, time, status, notes, reference, customer username and optional event metadata.
+// Appointment status transitions, reminder scheduling, no-show processing and customer inbox entries. Appointment rows use pet, service, date, time, status, notes, reference, customer username and optional event metadata.
 declare(strict_types=1);
 
 // This is the appointment slot shown in notices, including the Pet Hotel check-in slot.
 const APPOINTMENT_DURATION_MINUTES = 60;
+
+// Pet Hotel capacity: disabled until a real capacity is configured.
+function hotelCapacity(): int
+{
+    $value = getenv('REMS_HOTEL_CAPACITY');
+    $capacity = filter_var($value, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 1, 'max_range' => 1000]
+    ]);
+    return $capacity === false ? 0 : $capacity;
+}
+
+// Validate a Manila calendar date.
+function hotelDate(mixed $value): ?DateTimeImmutable
+{
+    if (!is_string($value) || !preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $value)) {
+        return null;
+    }
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, new DateTimeZone('Asia/Manila'));
+    return $date && $date->format('Y-m-d') === $value ? $date : null;
+}
+
+// Get the check-out date saved in booking metadata.
+function hotelCheckoutDate(array $row): ?DateTimeImmutable
+{
+    $metadata = is_array($row[8] ?? null) ? $row[8] : [];
+    $start = hotelDate($row[2] ?? null);
+    $end = hotelDate($metadata['checkoutDate'] ?? null);
+    return $start !== null && $end !== null && $end > $start ? $end : null;
+}
+
+// Count occupied hotel spaces on a given night.
+function hotelOccupiedOn(array $appointments, string $night, DateTimeImmutable $now): int
+{
+    $occupied = 0;
+    $today = $now->format('Y-m-d');
+    foreach ($appointments as $row) {
+        if (($row[1] ?? '') !== 'Pet Hotel Check-in') continue;
+        $status = ($row[4] ?? '') ?: 'Scheduled';
+        if (in_array($status, ['Completed', 'Cancelled', 'Rejected', 'Request expired', 'Cancelled - No-show'], true)) continue;
+        if (elapsedBookingStatus($row, $now) !== null) continue;
+
+        $start = hotelDate($row[2] ?? null);
+        if ($start !== null && $night < $start->format('Y-m-d')) continue;
+        $end = hotelCheckoutDate($row);
+
+        // Missing legacy dates or overdue stays must be resolved before releasing space.
+        if ($start === null || $end === null ||
+            ($status === 'Checked in' && $end->format('Y-m-d') <= $today) ||
+            $night < $end->format('Y-m-d')) {
+            $occupied++;
+        }
+    }
+    return $occupied;
+}
+
+// Check every night, not just the check-in date.
+function hotelStayAvailable(array $appointments, string $checkin, string $checkout, DateTimeImmutable $now, int $capacity): bool
+{
+    $start = hotelDate($checkin);
+    $end = hotelDate($checkout);
+    if ($capacity < 1 || $start === null || $end === null || $end <= $start ||
+        $start < $now->setTime(0, 0) || $end > $now->setTime(0, 0)->modify('+60 days')) {
+        return false;
+    }
+    for ($night = $start; $night < $end; $night = $night->modify('+1 day')) {
+        if (hotelOccupiedOn($appointments, $night->format('Y-m-d'), $now) >= $capacity) {
+            return false;
+        }
+    }
+    return true;
+}
 
 // Parses a stored date and time as a Manila appointment start and rejects invalid legacy values.
 function appointmentStart(array $row): ?DateTimeImmutable
@@ -117,7 +188,11 @@ function resolveCustomerBooking(array &$data): string
             storeBookingReminder($appointments[$index], $now);
         $appointments[$index][4] = $status;
         if ($row[4] === 'Pending') {
-            $appointments[$index][8] = ['decision' => $status === 'Scheduled' ? 'approved' : 'rejected', 'decidedAt' => $now->format(DATE_ATOM)];
+            $metadata = is_array($appointments[$index][8] ?? null) ? $appointments[$index][8] : [];
+            $appointments[$index][8] = array_merge($metadata, [
+                'decision' => $status === 'Scheduled' ? 'approved' : 'rejected',
+                'decidedAt' => $now->format(DATE_ATOM)
+            ]);
         } elseif ($status === 'Cancelled') {
             if (!is_array($appointments[$index][8] ?? null))
                 $appointments[$index][8] = [];
@@ -155,10 +230,24 @@ function customerBookingNotices(array $bookings, DateTimeImmutable $now, array $
             'Cancelled' => 'Appointment cancelled',
             default => null,
         };
-        $end = $start->modify('+' . APPOINTMENT_DURATION_MINUTES . ' minutes');
-        $details = $row[1] . ' for ' . $row[0] . ' (' . $row[6] . '). Date: ' . $start->format('M j, Y') .
-            '. Time: ' . $start->format('g:i A') . ' to ' . $end->format('g:i A') .
-            ' Manila time. Duration: ' . APPOINTMENT_DURATION_MINUTES . ' minutes.';
+        // Show the correct duration for each service.
+        if (($row[1] ?? '') === 'Pet Hotel Check-in') {
+            $checkout = hotelCheckoutDate($row);
+            $details = 'Pet Hotel for ' . $row[0] . ' (' . $row[6] . '). Check-in: ' .
+                $start->format('M j, Y, g:i A') . ' Manila time.';
+            if ($checkout !== null) {
+                $nights = $start->setTime(0, 0)->diff($checkout)->days;
+                $details .= ' Check-out: ' . $checkout->format('M j, Y') .
+                    '. Duration: ' . $nights . ($nights === 1 ? ' night.' : ' nights.');
+            } else {
+                $details .= ' Check-out date not yet recorded.';
+            }
+        } else {
+            $end = $start->modify('+' . APPOINTMENT_DURATION_MINUTES . ' minutes');
+            $details = $row[1] . ' for ' . $row[0] . ' (' . $row[6] . '). Date: ' . $start->format('M j, Y') .
+                '. Time: ' . $start->format('g:i A') . ' to ' . $end->format('g:i A') .
+                ' Manila time. Duration: ' . APPOINTMENT_DURATION_MINUTES . ' minutes.';
+        }
         $add = static function (string $kind, string $message, ?string $date) use (&$notices, $row, $details, $read): void {
             $id = $row[6] . ':' . $kind;
             $notices[] = ['id' => $id, 'message' => $message . ' ' . $details, 'sentAt' => $date, 'read' => isset($read[$id])];

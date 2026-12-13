@@ -13,3 +13,5 @@
 .vs/
 .env
 *.credentials.php
+
+/vendor/

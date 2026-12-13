@@ -19,6 +19,7 @@ function bookingCounts(array $appointments): array
     $days = [];
 
     foreach ($appointments as $row) {
+        if (($row[1] ?? '') === 'Pet Hotel Check-in') continue;
         if (!isset($row[2], $row[3]) || in_array($row[4] ?? '', ['Cancelled', 'Rejected', 'Request expired', 'Cancelled - No-show'], true)) continue;
 
         $date = $row[2];
@@ -47,6 +48,21 @@ function checkAppointmentChanges(array $old, array $new): void
 
     if ($managed($old) !== $managed($new)) {
         authResponse(409, 'Use the appointment actions to update online bookings.');
+    }
+
+    // Protect hotel stays from legacy manual schedule edits
+    $manualHotel = static function (array $rows): array {
+        $result = [];
+        foreach ($rows as $row) {
+            if (($row[1] ?? '') === 'Pet Hotel Check-in' && empty($row[7])) {
+                $result[] = json_encode(array_slice($row, 1), JSON_THROW_ON_ERROR);
+            }
+        }
+        sort($result);
+        return $result;
+    };
+    if ($manualHotel($old) !== $manualHotel($new)) {
+        authResponse(409, 'Manual Pet Hotel changes are unavailable until hotel management is updated.');
     }
 
     $before = bookingCounts($old);
@@ -175,6 +191,25 @@ function customerPortal(array $data, string $username, bool $includePetPhotos = 
         ];
     }
 
+    // Separate hotel availability by night
+    $hotelCapacity = hotelCapacity();
+    $hotelDays = [];
+    for ($i = 0; $i < 60; $i++) {
+        $date = $base->modify('+' . $i . ' days')->format('Y-m-d');
+        $remaining = max(0, $hotelCapacity - hotelOccupiedOn($appointments, $date, $now));
+        $hotelDays[] = [
+            'date' => $date,
+            'remaining' => $remaining,
+            'slots' => array_map(
+                static fn(string $time): array => [
+                    'time' => $time,
+                    'available' => $remaining > 0 && ($date . ' ' . $time) > $now->format('Y-m-d H:i')
+                ],
+                CUSTOMER_SLOTS
+            )
+        ];
+    }
+
     $owner = null;
 
     foreach ($shop['records']['Customers'] ?? [] as $row) {
@@ -186,11 +221,12 @@ function customerPortal(array $data, string $username, bool $includePetPhotos = 
     return [
         'ready' => $shop !== null,
 
+        'ownerEmail' => $data['customerAccounts'][strtolower($username)]['email'] ?? '',
         'pausedModules' => pausedModules(
             maintenanceSettings($data)
         ),
 
-                     'products' => array_map(
+        'products' => array_map(
             static fn(array $row): array => [
                 'id' => $row[6],
                 'name' => customerProductLabel($row),
@@ -207,6 +243,9 @@ function customerPortal(array $data, string $username, bool $includePetPhotos = 
         ),
 
         'days' => $days,
+        'hotelCapacity' => $hotelCapacity,
+        'hotelDays' => $hotelDays,
+        'hotelMaxCheckoutDate' => $base->modify('+60 days')->format('Y-m-d'),
 
         'pets' => array_map(
             static fn(array $row): array => [
@@ -214,6 +253,15 @@ function customerPortal(array $data, string $username, bool $includePetPhotos = 
                 'species' => $row[2],
                 'breed' => $row[3] ?? '',
                 'marking' => $row[6] ?? '',
+                'ownerEmail' => $data['customerAccounts'][strtolower($username)]
+                    ['petEmails'][strtolower($row[0])]
+                    ?? $data['customerAccounts'][strtolower($username)]['email']
+                    ?? '',
+                'notificationMethod' => $data['customerAccounts'][strtolower($username)]
+                    ['petNotifications'][strtolower($row[0])]['method'] ?? 'email',
+                'ownerPhone' => $data['customerAccounts'][strtolower($username)]
+                    ['petNotifications'][strtolower($row[0])]['phone'] ?? '',
+                'notificationVerified' => false,
                 'photo' => $includePetPhotos ? ($row[5] ?? '') : '',
             ],
             array_values(array_filter(
@@ -343,8 +391,36 @@ function registerCustomerPet(array &$data, string $username): string
 {
     $input = shopInput('pet', 460_000);
 
-    foreach (['name', 'breed', 'marking'] as $field) {
+    // Save the chosen contact, not a verified delivery destination yet.
+    $method = $input['notificationMethod'] ?? 'email';
+    if (!in_array($method, ['email', 'sms'], true)) {
+        authResponse(422, 'Choose Email or SMS.');
+    }
+    $ownerEmail = '';
+    $ownerPhone = '';
+    if ($method === 'email') {
+        $email = $input['ownerEmail'] ?? '';
+        if (!is_string($email) || strlen($email) > 150 ||
+            !filter_var(trim($email), FILTER_VALIDATE_EMAIL) ||
+            !preg_match('/@gmail\.com$/i', trim($email))) {
+            authResponse(422, 'Please enter a valid Gmail address.');
+        }
+        $ownerEmail = trim($email);
+    } else {
+        $phone = $input['ownerPhone'] ?? '';
+        if (!is_string($phone) || strlen($phone) > 30) {
+            authResponse(422, 'Enter a valid Philippine mobile number.');
+        }
+        $phone = preg_replace('/[\s-]+/', '', trim($phone));
+        if (!preg_match('/\A(?:\+63|63|0)?(9[0-9]{9})\z/', $phone, $parts)) {
+            authResponse(422, 'Enter a valid Philippine mobile number.');
+        }
+        $ownerPhone = '+63' . $parts[1];
+    }
+    $notification = ['method' => $method, 'email' => $ownerEmail,
+        'phone' => $ownerPhone, 'verified' => false];
 
+    foreach (['name', 'breed', 'marking'] as $field) {
         $value = $input[$field] ?? '';
 
         if (!is_string($value) || !preg_match('/\A.{1,100}\z/us', trim($value))) {
@@ -362,7 +438,6 @@ function registerCustomerPet(array &$data, string $username): string
 
     if (!is_string($photo) || strlen($photo) > 450_000 ||
         !preg_match('/\Adata:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/]+=*)\z/', $photo, $parts)) {
-
         authResponse(422, 'Choose a valid picture of your pet.');
     }
 
@@ -377,11 +452,10 @@ function registerCustomerPet(array &$data, string $username): string
     }
 
     $owner = customerIdentity($data, $username)[0];
-
     $pets = &$data['shop']['records']['Pets'];
 
+    // Complete existing pet registration
     foreach ($pets as $index => $pet) {
-
         if (strcasecmp($pet[0], $input['name']) !== 0) continue;
 
         if ($pet[1] !== $owner) {
@@ -402,9 +476,15 @@ function registerCustomerPet(array &$data, string $username): string
             $input['marking']
         ];
 
+        // Save owner email
+        $data['customerAccounts'][strtolower($username)]
+            ['petEmails'][strtolower($pet[0])] = $ownerEmail;
+        $data['customerAccounts'][strtolower($username)]
+            ['petNotifications'][strtolower($pet[0])] = $notification;
+
         $data['revision']++;
 
-        return 'Pet registration completed.';
+        return 'Pet registration completed. Notification preference saved; contact verification is pending.';
     }
 
     // Save new pet
@@ -418,99 +498,100 @@ function registerCustomerPet(array &$data, string $username): string
         $input['marking']
     ];
 
+    // Save owner email
+    $data['customerAccounts'][strtolower($username)]
+        ['petEmails'][strtolower($input['name'])] = $ownerEmail;
+    $data['customerAccounts'][strtolower($username)]
+        ['petNotifications'][strtolower($input['name'])] = $notification;
+
     $data['revision']++;
 
-    return 'Pet registered.';
+    return 'Pet registered successfully. Notification preference saved; contact verification is pending.';
 }
 
 // Customer booking
 function bookCustomerAppointment(array &$data, string $username): string
 {
     $input = shopInput('booking', 3000);
-
     $date = $input['date'] ?? '';
     $time = $input['time'] ?? '';
     $service = $input['service'] ?? '';
     $pet = $input['pet'] ?? '';
+    $checkout = $input['checkoutDate'] ?? '';
 
     if (!is_string($date) || !preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $date) ||
         !in_array($time, CUSTOMER_SLOTS, true) ||
         !in_array($service, ['Grooming', 'Pet Hotel Check-in'], true) ||
         !is_string($pet) || !preg_match('/\A.{1,100}\z/us', trim($pet))) {
-
         authResponse(422, 'Choose a valid date, time, service and pet.');
     }
 
     $now = manilaNow();
-
-    $parsed = DateTimeImmutable::createFromFormat(
-        '!Y-m-d',
-        $date,
-        $now->getTimezone()
-    );
-
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $now->getTimezone());
     if (!$parsed || $parsed->format('Y-m-d') !== $date ||
         $date > $now->modify('+59 days')->format('Y-m-d') ||
         $date . ' ' . $time <= $now->format('Y-m-d H:i')) {
-
-        authResponse(422, 'Choose a future appointment from the available dates.');
+        authResponse(422, 'Choose an available future appointment.');
     }
 
     $appointments = &$data['shop']['records'][APPOINTMENTS];
-
-    $day = bookingCounts($appointments)[$date] ?? [
-        'total' => 0,
-        'slots' => []
-    ];
-
-    if ($day['total'] >= DAILY_BOOKING_LIMIT || isset($day['slots'][$time])) {
-        authResponse(409, 'That date or time is full. Pick another available slot.');
-    }
-
     $owner = customerIdentity($data, $username)[0];
-    $petName = trim($pet);
     $registeredPet = null;
-
     foreach ($data['shop']['records']['Pets'] as $row) {
-
-        if ($row[1] !== $owner || strcasecmp($row[0], $petName) !== 0) continue;
-
-        $registeredPet = $row[0];
-
-        break;
+        if ($row[1] === $owner && strcasecmp($row[0], trim($pet)) === 0) {
+            $registeredPet = $row[0];
+            break;
+        }
     }
-
     if ($registeredPet === null) {
-        authResponse(422, 'Choose a pet from your account in Pet Management.');
+        authResponse(422, 'Choose a pet registered in your account.');
     }
 
-    // Save booking
-    $id = 'BK-' . strtoupper(bin2hex(random_bytes(5)));
-
-    $appointments[] = [
-        $registeredPet,
-        $service,
-        $date,
-        $time,
-        'Pending',
-        '',
-        $id,
-        $username
+    $metadata = [
+        'decision' => 'approved',
+        'decidedAt' => $now->format(DATE_ATOM),
+        'confirmedBy' => 'system'
     ];
 
-    $data['revision']++;
+    if ($service === 'Grooming') {
+        // Grooming slots only
+        $day = bookingCounts($appointments)[$date] ?? ['total' => 0, 'slots' => []];
+        if ($day['total'] >= DAILY_BOOKING_LIMIT || isset($day['slots'][$time])) {
+            authResponse(409, 'That date or time is full. Pick another available slot.');
+        }
+    } else {
+        // Hotel capacity must be configured first
+        $capacity = hotelCapacity();
+        if ($capacity < 1) {
+            authResponse(409, 'Pet Hotel booking is not available yet.');
+        }
+        $end = hotelDate($checkout);
+        if ($end === null || $end <= $parsed || $end > $now->setTime(0, 0)->modify('+60 days')) {
+            authResponse(422, 'Choose a valid check-out date after check-in within the booking period.');
+        }
 
-    return 'Appointment request sent for approval. Reference ' . $id . '.';
-}
-
-// Pickup order status
-function displayPickupOrder(array $order): array
-{
-    if ($order['status'] === 'Awaiting pickup') {
-        $order['status'] = 'Pending acceptance';
+        // Check the same pet for every night
+        $petBookings = array_filter($appointments, static fn(array $row): bool =>
+            strcasecmp((string) ($row[0] ?? ''), $registeredPet) === 0);
+        for ($night = $parsed; $night < $end; $night = $night->modify('+1 day')) {
+            if (hotelOccupiedOn($petBookings, $night->format('Y-m-d'), $now) > 0) {
+                authResponse(409, 'This pet already has a hotel stay during the selected dates.');
+            }
+        }
+        // Check all nights under the existing write lock
+        if (!hotelStayAvailable($appointments, $date, $checkout, $now, $capacity)) {
+            authResponse(409, 'Pet Hotel is full on one or more selected nights.');
+        }
+        $metadata['checkoutDate'] = $checkout;
+        $metadata['nights'] = $parsed->diff($end)->days;
     }
 
-    return $order;
+    // Save confirmed booking
+    $id = 'BK-' . strtoupper(bin2hex(random_bytes(5)));
+    $appointments[] = [$registeredPet, $service, $date, $time, 'Scheduled', '', $id, $username, $metadata];
+    $data['revision']++;
+    return ($service === 'Grooming' ? 'Your grooming appointment is confirmed!' : 'Your Pet Hotel reservation is confirmed!')
+        . ' Reference: ' . $id . '.';
 }
 
 // Customer order
@@ -992,4 +1073,13 @@ function resolveCustomerOrder(array &$data): string
     $data['revision']++;
 
     return 'Order ' . strtolower($status) . '.';
+}
+
+function displayPickupOrder(array $order): array
+{
+    if ($order['status'] === 'Awaiting pickup') {
+        $order['status'] = 'Pending acceptance';
+    }
+
+    return $order;
 }

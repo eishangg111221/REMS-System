@@ -48,7 +48,27 @@ if (empty($isCustomer)) {
             </div>
             <div class="portal-shop-grid">
                 <div>
-                    <label class="retail-search portal-search"><span aria-hidden="true">&#8981;</span><input type="search" id="portal-search" placeholder="Search products" aria-label="Search products"></label>
+            <div class="portal-shop-filters">
+
+                <label class="retail-search portal-search">
+                    <span aria-hidden="true">&#8981;</span>
+                    <input
+                        type="search"
+                        id="portal-search"
+                        placeholder="Search products"
+                        aria-label="Search products"
+                    >
+                </label>
+
+                <select
+                    id="portal-category-filter"
+                    class="portal-category-filter"
+                    aria-label="Filter by category"
+                >
+                    <option value="">All Categories</option>
+                </select>
+
+            </div>
                     <div id="portal-products" class="catalog-products"></div>
                 </div>
                 <aside class="portal-card portal-cart">
@@ -61,32 +81,203 @@ if (empty($isCustomer)) {
             </div>
         </section>
         <!-- Customers choose an available time and a pet from their own saved profiles. -->
-        <section id="portal-booking" aria-labelledby="portal-booking-title" hidden>
-            <div class="portal-heading"><div><h1 id="portal-booking-title">Book a Visit</h1><p>Choose a grooming appointment or pet hotel check-in. Up to five appointments are available per day.</p></div></div>
-            <div class="portal-booking-grid">
-                <article class="portal-card portal-calendar">
-                    <div class="portal-calendar-header">
-                        <button class="filter" type="button" id="month-back" aria-label="Previous month">‹</button>
-                        <h2 id="calendar-month"></h2>
-                        <button class="filter" type="button" id="month-next" aria-label="Next month">›</button>
-                    </div>
-                    <div class="portal-calendar-days" id="calendar-days"></div>
-                    <p class="portal-help">Unavailable dates and times are disabled. All times are Manila time.</p>
-                </article>
-                <article class="portal-card">
-                    <h2>Your Appointment</h2>
-                    <form class="portal-booking-form" id="portal-booking-form">
-                        <label class="retail-select-picker retail-select-service"><span>Service</span><select name="service" aria-label="Service"><option>Grooming</option><option>Pet Hotel Check-in</option></select></label>
-                        <label class="retail-select-picker retail-select-pet"><span>Pet name</span><select name="pet" aria-label="Pet name" required><option value="">Choose your pet</option></select></label>
-                        <p class="portal-help" id="booking-pet-help" hidden>Register a pet in Pet Management before booking an appointment.</p>
-                        <div id="booking-pet-details" aria-live="polite" hidden></div>
-                        <p id="booking-selected-date">Choose a date to see available times.</p>
-                        <div id="booking-slots" class="booking-slots" aria-label="Appointment times"></div>
-                        <button class="primary" id="portal-book" disabled>Request Appointment</button>
-                    </form>
-                </article>
+<!-- Booking -->
+<section id="portal-booking"
+         aria-labelledby="portal-booking-title"
+         hidden>
+
+    <div class="portal-heading">
+        <div>
+            <h1 id="portal-booking-title">
+                Book a Visit
+            </h1>
+
+            <p>Choose a service for your pet.</p>
+        </div>
+    </div>
+
+<div class="portal-service-options">
+    <button
+        type="button"
+        class="portal-service-card" aria-pressed="true"
+        id="portal-grooming-card"
+        data-booking-service="Grooming"
+    >
+        <span class="portal-service-icon grooming" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="22" cy="18" r="7" fill="currentColor" opacity=".18"/>
+                <circle cx="42" cy="18" r="7" fill="currentColor" opacity=".18"/>
+                <path d="M17 43L29 31" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                <path d="M35 37L47 49" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                <path d="M29 31L36 38" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="17" cy="45" r="6" stroke="currentColor" stroke-width="4"/>
+                <circle cx="47" cy="49" r="6" stroke="currentColor" stroke-width="4"/>
+            </svg>
+        </span>
+        <strong>Pet Grooming</strong>
+        <small>Schedule a grooming appointment</small>
+    </button>
+
+    <button
+        type="button"
+        class="portal-service-card" aria-pressed="false"
+        id="portal-hotel-card"
+        data-booking-service="Pet Hotel Check-in"
+    >
+        <span class="portal-service-icon hotel" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 30L32 14L52 30" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M18 28V50H46V28" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+                <path d="M24 50V38H40V50" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>
+                <circle cx="45" cy="20" r="4" fill="currentColor" opacity=".18"/>
+                <circle cx="52" cy="25" r="3" fill="currentColor" opacity=".18"/>
+            </svg>
+        </span>
+        <strong>Pet Hotel</strong>
+        <small>Reserve overnight accommodation</small>
+    </button>
+</div>
+
+    <div class="portal-booking-grid">
+
+        <!-- Calendar -->
+        <article class="portal-card portal-calendar">
+
+            <div class="portal-calendar-header">
+
+                <button class="filter"
+                        type="button"
+                        id="month-back"
+                        aria-label="Previous month">
+                    ‹
+                </button>
+
+                <h2 id="calendar-month"></h2>
+
+                <button class="filter"
+                        type="button"
+                        id="month-next"
+                        aria-label="Next month">
+                    ›
+                </button>
+
             </div>
-        </section>
+
+            <div class="portal-calendar-days"
+                 id="calendar-days">
+            </div>
+
+            <p class="portal-help"
+               id="booking-calendar-help">
+
+                Choose an available appointment date.
+                All times are Manila time.
+
+            </p>
+
+        </article>
+
+        <!-- Booking form -->
+        <article class="portal-card">
+
+            <h2 id="booking-form-title">
+                Grooming Appointment
+            </h2>
+
+            <form class="portal-booking-form"
+                  id="portal-booking-form">
+
+                <input type="hidden"
+                       name="service"
+                       value="Grooming">
+
+                <label class="retail-select-picker
+                              retail-select-pet">
+
+                    <span>Pet name</span>
+
+                    <select name="pet"
+                            aria-label="Pet name"
+                            required>
+
+                        <option value="">
+                            Choose your pet
+                        </option>
+
+                    </select>
+
+                </label>
+
+                <p class="portal-help"
+                   id="booking-pet-help"
+                   hidden>
+
+                    Register a pet in Pet Management
+                    before booking.
+
+                </p>
+
+                <div id="booking-pet-details"
+                     aria-live="polite"
+                     hidden>
+                </div>
+
+                <p id="booking-selected-date">
+                    Choose a date to see available times.
+                </p>
+
+                <div id="booking-slots"
+                     class="booking-slots"
+                     aria-label="Appointment times">
+                </div>
+
+                <!-- Pet Hotel duration -->
+                <div id="portal-hotel-fields" hidden>
+
+                    <label>
+                        Check-out Date
+
+                        <input type="date"
+                               name="checkout_date"
+                               id="portal-hotel-checkout">
+                    </label>
+
+                    <div class="portal-stay-summary">
+
+                        <span>Total Stay</span>
+
+                        <strong id="portal-stay-nights">
+                            0 nights
+                        </strong>
+
+                    </div>
+
+                    <p class="portal-help"
+                       id="portal-hotel-setup-notice">
+
+                        Pet Hotel availability is not
+                        configured yet.
+
+                    </p>
+
+                </div>
+
+                <button type="submit"
+                        class="primary"
+                        id="portal-book"
+                        disabled>
+
+                    Book Grooming
+
+                </button>
+
+            </form>
+
+        </article>
+
+    </div>
+
+</section>
         <!-- Registration collects mandatory pet details and supplies them to the owner’s profile and booking choices. -->
         <section id="portal-pet-management" aria-labelledby="portal-pet-title" hidden>
             <div class="portal-heading"><h1 id="portal-pet-title">Pet Management</h1></div>
@@ -94,16 +285,28 @@ if (empty($isCustomer)) {
                 <article class="portal-card">
                     <h2>Register a Pet</h2>
                     <form class="portal-booking-form" id="portal-pet-form">
-                        <label>Pet name<input name="name" maxlength="100" required></label>
-                        <label class="retail-select-picker retail-select-species"><span>Species</span><select name="species" aria-label="Species" required>
-                            <option value="">Choose a species</option>
-                            <?php foreach (CUSTOMER_PET_SPECIES as $species): ?><option><?= $species ?></option><?php endforeach; ?>
-                        </select></label>
-                        <label>Breed<input name="breed" maxlength="100" required></label>
-                        <label>Marking<input name="marking" maxlength="100" placeholder="e.g. White patch on chest or None" required></label>
-                        <label>Picture of pet<input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
-                        <button type="submit" class="primary">Register</button>
-                    </form>
+    <label>Pet name<input name="name" maxlength="100" required></label>
+    <label class="retail-select-picker retail-select-species"><span>Species</span><select name="species" aria-label="Species" required>
+        <option value="">Choose a species</option>
+        <?php foreach (CUSTOMER_PET_SPECIES as $species): ?><option><?= htmlspecialchars($species, ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?>
+    </select></label>
+    <label>Breed<input name="breed" maxlength="100" required></label>
+    <label>Marking<input name="marking" maxlength="100" placeholder="e.g. White patch or None" required></label>
+    <label>Picture of pet<input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required></label>
+    <fieldset class="pet-contact-options">
+        <legend>Receive confirmations via</legend>
+        <div class="pet-contact-choices">
+            <label><input type="radio" name="notification_method" value="email" checked>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg> Email</label>
+            <label><input type="radio" name="notification_method" value="sms">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v13H9l-5 4z" stroke-linejoin="round"/><path d="M8 9h8M8 13h5"/></svg> SMS</label>
+        </div>
+        <label id="pet-email-field">Owner's Gmail address<input type="email" name="owner_email" id="portal-owner-email" placeholder="example@gmail.com" maxlength="150" autocomplete="email" required></label>
+        <label id="pet-sms-field" hidden>Owner's mobile number<input type="tel" name="owner_phone" placeholder="09XX XXX XXXX or +639XXXXXXXXX" maxlength="30" autocomplete="tel" disabled></label>
+        <p class="portal-help pet-contact-help">Contact preference only. Verification and message delivery are not enabled yet.</p>
+    </fieldset>
+    <button type="submit" class="primary" id="portal-register-pet">Register Pet</button>
+</form>
                 </article>
                 <article class="portal-card"><h2>My Pets</h2><div id="portal-registered-pets"></div></article>
             </div>
