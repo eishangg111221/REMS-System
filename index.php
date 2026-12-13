@@ -229,7 +229,7 @@ function salesPicker(string $id): void {
 
 <?php if ($isAdmin): ?>
 
-<script src="assets/js/staff.js" defer></script>
+<script src="assets/js/shared/staff.js" defer></script>
 
 <script src="assets/js/admin/admin-history.js?v=<?= filemtime(__DIR__ . '/assets/js/admin/admin-history.js') ?>" defer></script>
 
@@ -237,7 +237,7 @@ function salesPicker(string $id): void {
 
 <?php elseif ($isSuperAdmin && ($_GET['maintenance'] ?? '') === 'users'): ?>
 
-<script src="assets/js/staff.js?v=<?= filemtime(__DIR__ . '/assets/js/staff.js') ?>" defer></script>
+<script src="assets/js/shared/staff.js?v=<?= filemtime(__DIR__ . '/assets/js/shared/staff.js') ?>" defer></script>
 
 <?php elseif (!$signedIn): ?>
 

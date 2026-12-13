@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/staff-auth.php';
+require_once __DIR__ . '/../modules/staff/staff-auth.php';
 require_once __DIR__ . '/shop-data-lib.php';
 require_once __DIR__ . '/../modules/customer/customer-lib.php';
 require_once __DIR__ . '/booking-workflow.php';

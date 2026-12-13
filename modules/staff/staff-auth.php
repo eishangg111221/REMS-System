@@ -2,7 +2,7 @@
 // Staff credentials and session role resolution.
 declare(strict_types=1);
 
-const STAFF_FILE = __DIR__ . '/../staff.credentials.php';
+const STAFF_FILE = __DIR__ . '/../../staff.credentials.php';
 
 // Read Staff accounts
 function readStaffAccounts($file): array
