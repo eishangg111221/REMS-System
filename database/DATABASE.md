@@ -126,12 +126,12 @@ to the relational tables.
 ## 9. Important Files
 
 - index.php - Application entry point
-- includes/database.php - MySQL connection and transactions
-- includes/admin-auth.php - Authentication and request handling
+- modules/shared/backend/database.php - MySQL connection and transactions
+- modules/shared/backend/admin-auth.php - Authentication and request handling
 - includes/staff-auth.php - Staff authentication
 - includes/customer-lib.php - Customer functionality
-- includes/shop-data-lib.php - Shared shop operations
-- includes/booking-workflow.php - Appointment processing
+- modules/shared/backend/shop-data-lib.php - Shared shop operations
+- modules/shared/backend/booking-workflow.php - Appointment processing
 - database/database.sql - Database structure
 - start.ps1 - Automated system startup
 - views/ - Website page templates

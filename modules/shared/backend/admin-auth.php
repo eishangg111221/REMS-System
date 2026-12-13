@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../modules/staff/staff-auth.php';
+require_once __DIR__ . '/../../../modules/staff/staff-auth.php';
 require_once __DIR__ . '/shop-data-lib.php';
-require_once __DIR__ . '/../modules/customer/customer-lib.php';
+require_once __DIR__ . '/../../../modules/customer/customer-lib.php';
 require_once __DIR__ . '/booking-workflow.php';
 require_once __DIR__ . '/database.php';
-require_once __DIR__ . '/../modules/super-admin/super-admin.php';
+require_once __DIR__ . '/../../../modules/super-admin/super-admin.php';
 
-const ADMIN_FILE = __DIR__ . '/../admin.credentials.php';
+const ADMIN_FILE = __DIR__ . '/../../../admin.credentials.php';
 const ADMIN_FILE_HEADER = "<?php http_response_code(404); exit; __halt_compiler();\n";
 
 // Read Admin

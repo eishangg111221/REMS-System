@@ -10,7 +10,7 @@ $env:REMS_DB_DSN = 'mysql:host=127.0.0.1;port=3306;dbname=rems_test_db;charset=u
 $env:REMS_DB_USER = $credential.UserName
 $env:REMS_DB_PASSWORD = $credential.GetNetworkCredential().Password
 
-php -r "require 'includes/database.php'; echo remsDatabase()->query('SELECT DATABASE()')->fetchColumn(), PHP_EOL;"
+php -r "require 'modules/shared/backend/database.php'; echo remsDatabase()->query('SELECT DATABASE()')->fetchColumn(), PHP_EOL;"
 
 if ($LASTEXITCODE -ne 0) {
     throw "Database connection failed."

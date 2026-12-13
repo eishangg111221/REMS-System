@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit;
 }
 
-require_once __DIR__ . '/../includes/admin-auth.php';
+require_once __DIR__ . '/../modules/shared/backend/admin-auth.php';
 
 // Process due reminders and no-show or unanswered-request deadlines through the same logic the site uses.
 refreshBookingDeadlines();

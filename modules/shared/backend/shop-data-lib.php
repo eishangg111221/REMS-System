@@ -2,8 +2,8 @@
 // Shared shop storage, revision checks, staff operations, POS receipt access and the audit log.
 declare(strict_types=1);
 
-const SHOP_FILE = __DIR__ . '/../shop-data.php';
-const SHOP_LOCK = __DIR__ . '/../shop-lock.php';
+const SHOP_FILE = __DIR__ . '/../../../shop-data.php';
+const SHOP_LOCK = __DIR__ . '/../../../shop-lock.php';
 
 // Inventory rows keep their data in fixed positions for compatibility with older local snapshots.
 // Indices 0–3 hold name, category, selling price and stock. Indices 4–8 hold the icon, photo,
@@ -43,7 +43,7 @@ function withShopFile(bool $write, callable $operation): array
         $result = $operation($data);
         if ($write) {
             // Write to a sibling file first so a failed write does not truncate the previous shop snapshot.
-            $temporary = __DIR__ . '/../shop-write-' . bin2hex(random_bytes(12)) . '.php';
+            $temporary = __DIR__ . '/../../../shop-write-' . bin2hex(random_bytes(12)) . '.php';
             $contents = ADMIN_FILE_HEADER . json_encode($data, JSON_THROW_ON_ERROR);
             try {
                 if (file_put_contents($temporary, $contents) !== strlen($contents) || !rename($temporary, SHOP_FILE)) {
