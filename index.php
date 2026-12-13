@@ -209,9 +209,9 @@ function salesPicker(string $id): void {
 <?php if ($showShop && $isCustomer): ?>
 
 <link rel="stylesheet"
-    href="assets/css/customer.css?v=<?= filemtime(__DIR__ . '/assets/css/customer.css') ?>">
+    href="assets/css/customer/customer.css?v=<?= filemtime(__DIR__ . '/assets/css/customer/customer.css') ?>">
 
-<script src="assets/js/customer.js?v=<?= filemtime(__DIR__ . '/assets/js/customer.js') ?>" defer></script>
+<script src="assets/js/customer/customer.js?v=<?= filemtime(__DIR__ . '/assets/js/customer/customer.js') ?>" defer></script>
 
 <?php elseif ($showShop): ?>
 
