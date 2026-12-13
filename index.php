@@ -251,7 +251,7 @@ function salesPicker(string $id): void {
 
 <?php if ($isSuperAdmin): ?>
 
-<?php require __DIR__ . '/views/maintenance-dashboard.php'; ?>
+<?php require __DIR__ . '/modules/super-admin/views/maintenance-dashboard.php'; ?>
 
 <?php elseif ($signedIn && $maintenanceEnabled): ?>
 

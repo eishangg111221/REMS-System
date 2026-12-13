@@ -2,7 +2,7 @@
 // Super Admin authentication and maintenance controls for the whole site and individual modules.
 declare(strict_types=1);
 
-const SUPER_ADMIN_FILE = __DIR__ . '/../super-admin.credentials.php';
+const SUPER_ADMIN_FILE = __DIR__ . '/../../super-admin.credentials.php';
 const MAINTENANCE_NOTICE = 'The shop is temporarily closed for system maintenance. Please try again later.';
 // Define the maintenance modules once so the server checks and overview controls use the same keys.
 const MAINTENANCE_MODULES = [

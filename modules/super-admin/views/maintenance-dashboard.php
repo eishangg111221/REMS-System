@@ -60,7 +60,7 @@ $formatChangeTime = static fn(string $date): string =>
             </form>
             <?php endforeach; ?>
         </div>
-        <script src="assets/js/maintenance.js?v=<?= filemtime(__DIR__ . '/../assets/js/maintenance.js') ?>" defer></script>
+        <script src="assets/js/super-admin/maintenance.js?v=<?= filemtime(__DIR__ . '/../../../assets/js/super-admin/maintenance.js') ?>" defer></script>
         <?php elseif ($selected === 'history'): ?>
         <h1>Maintenance History</h1>
         <p class="subtitle">Changes appear newest first. Times are shown in Manila time.</p>

@@ -20,8 +20,8 @@ try {
 
 <h1>User Management</h1>
 
-<?php require __DIR__ . '/staff-accounts.php'; ?>
-<?php require __DIR__ . '/staff-account-dialog.php'; ?>
+<?php require __DIR__ . '/../../../views/staff-accounts.php'; ?>
+<?php require __DIR__ . '/../../../views/staff-account-dialog.php'; ?>
 
 <!-- Administrator Accounts -->
 <section class="staff-accounts" aria-labelledby="administrator-accounts-heading">
@@ -171,4 +171,4 @@ try {
 
 </section>
 
-<script src="assets/js/admin-accounts.js" defer></script>
+<script src="assets/js/super-admin/admin-accounts.js" defer></script>
