@@ -543,9 +543,9 @@ function remsVerifyExistingPetEmail(array &$data, string $username): string
 }
 
 // Customer booking
-function bookCustomerAppointment(array &$data, string $username, ?array &$mail = null): string
+function bookCustomerAppointment(array &$data, string $username, ?array &$mail = null, ?array $staffInput = null): string
 {
-    $input = shopInput('booking', 3000);
+    $input = $staffInput ?? shopInput('booking', 3000);
     $date = $input['date'] ?? '';
     $time = $input['time'] ?? '';
     $service = $input['service'] ?? '';
@@ -926,7 +926,49 @@ function handleCustomerPortal(string $action): never
             }
 
             if ($action === 'customer_booking_status') {
-                $message = resolveCustomerBooking($data);
+                if (($_POST['status'] ?? '') === 'Reschedule') {
+                    $id = $_POST['id'] ?? '';
+                    $requested = shopInput('booking', 3000);
+                    $existing = null;
+                    foreach ($data['shop']['records'][APPOINTMENTS] as $row) {
+                        if (($row[6] ?? '') === $id && !empty($row[7])) { $existing = $row; break; }
+                    }
+                    if ($existing === null) authResponse(404, 'Booking not found.');
+                    // Derive owner, pet and service from the stored booking, never from staff input.
+                    $input = [
+                        'rescheduleRef' => $id,
+                        'pet' => $existing[0], 'service' => $existing[1],
+                        'date' => $requested['date'] ?? '', 'time' => $requested['time'] ?? '',
+                        'checkoutDate' => $requested['checkoutDate'] ?? '',
+                        'expectedDate' => $requested['expectedDate'] ?? '',
+                        'expectedTime' => $requested['expectedTime'] ?? '',
+                        'expectedCheckout' => $requested['expectedCheckout'] ?? '',
+                    ];
+                    $message = bookCustomerAppointment($data, $existing[7], $mail, $input);
+                } else {
+                    if (($_POST['status'] ?? '') === 'Reschedule') {
+                    $id = $_POST['id'] ?? '';
+                    $requested = shopInput('booking', 3000);
+                    $existing = null;
+                    foreach ($data['shop']['records'][APPOINTMENTS] as $row) {
+                        if (($row[6] ?? '') === $id && !empty($row[7])) { $existing = $row; break; }
+                    }
+                    if ($existing === null) authResponse(404, 'Booking not found.');
+                    // Derive owner, pet and service from the stored booking, never from staff input.
+                    $input = [
+                        'rescheduleRef' => $id,
+                        'pet' => $existing[0], 'service' => $existing[1],
+                        'date' => $requested['date'] ?? '', 'time' => $requested['time'] ?? '',
+                        'checkoutDate' => $requested['checkoutDate'] ?? '',
+                        'expectedDate' => $requested['expectedDate'] ?? '',
+                        'expectedTime' => $requested['expectedTime'] ?? '',
+                        'expectedCheckout' => $requested['expectedCheckout'] ?? '',
+                    ];
+                    $message = bookCustomerAppointment($data, $existing[7], $mail, $input);
+                } else {
+                    $message = resolveCustomerBooking($data);
+                }
+                }
             }
 
             // Notifications
@@ -1014,7 +1056,8 @@ function handleCustomerPortal(string $action): never
 
             if ($action === 'customer_booking_status') {
                 return [
-                    'notice' => $message
+                    'notice' => $message,
+                    '_email' => $mail
                 ] + shopResult($data, false);
             }
 

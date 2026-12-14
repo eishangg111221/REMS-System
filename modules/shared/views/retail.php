@@ -149,27 +149,12 @@ if (empty($signedIn)) {
 
                 </button>
 
-                <div class="sale-actions">
-
-                    <button type="button"
-                        id="hold-sale">
-
-                        Ⅱ &nbsp; Hold Sale for 3 Hours
-
-                    </button>
-
-                </div>
-
                 <div id="saved-sales"></div>
 
                 <p id="sale-message"
                     role="status">
                 </p>
 
-                <p id="hold-expiry-message"
-                    role="status"
-                    hidden>
-                </p>
 
             </div>
 

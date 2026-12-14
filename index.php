@@ -747,16 +747,7 @@ function salesPicker(string $id): void {
 
             <?php else: ?>
 
-            <div class="staff-welcome">
-
-                <strong>Staff workspace</strong>
-
-                <p>
-                    Manage sales, reservations,
-                    appointments, and shop records.
-                </p>
-
-            </div>
+            <!-- Staff shortcuts -->
 
             <div class="staff-shortcuts">
 
@@ -951,6 +942,42 @@ function salesPicker(string $id): void {
 
             </div>
 
+            <?php if (!$isAdmin): ?>
+            <article class="panel services" id="staff-booking-calendar" aria-labelledby="staff-calendar-title">
+                <div class="sc-heading">
+                    <div><span class="sc-eyebrow">APPOINTMENTS &amp; STAYS</span>
+                        <h2 id="staff-calendar-title">Appointment Calendar</h2>
+                        <p class="subtitle">Choose a date to view grooming appointments and pet hotel stays.</p>
+                    </div>
+                    <button type="button" class="sc-schedule-link" data-section="Grooming &amp; Pet Hotel">View full schedule <span aria-hidden="true">&#8599;</span></button>
+                </div>
+                <div class="sc-layout">
+                    <div class="sc-month-panel">
+                        <div class="sc-toolbar">
+                            <button type="button" id="staff-calendar-prev" aria-label="Previous month">&#8249;</button>
+                            <label for="staff-calendar-month" class="sc-visually-hidden">Month</label>
+                            <input type="month" id="staff-calendar-month">
+                            <button type="button" id="staff-calendar-next" aria-label="Next month">&#8250;</button>
+                            <button type="button" id="staff-calendar-today">Today</button>
+                        </div>
+                        <div class="customer-table sc-table">
+                            <table aria-label="Monthly appointment calendar">
+                                <thead><tr><th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th></tr></thead>
+                                <tbody id="staff-calendar-days"></tbody>
+                            </table>
+                        </div>
+                        <div class="sc-legend"><span><i class="sc-dot sc-groom"></i> Grooming</span><span><i class="sc-dot sc-in"></i> Hotel check-in</span><span><i class="sc-dot sc-stay"></i> Reserved stay</span><span><i class="sc-dot sc-out"></i> Hotel check-out</span><span><i class="sc-today-key"></i> Today</span></div>
+                        <p class="sc-calendar-note">Multi-day hotel stays appear on each reserved date. Stay and check-out markers are not new bookings.</p>
+                    </div>
+                    <aside class="sc-detail-panel" aria-label="Selected date appointments">
+                        <span class="sc-eyebrow">SELECTED DATE</span>
+                        <h3 id="staff-calendar-date"></h3>
+                        <p id="staff-calendar-summary" aria-live="polite"></p>
+                        <div id="staff-calendar-list"></div>
+                    </aside>
+                </div>
+            </article>
+            <?php else: ?>
             <article class="panel services">
 
                 <h2>
@@ -989,6 +1016,7 @@ function salesPicker(string $id): void {
                 </div>
 
             </article>
+            <?php endif; ?>
 
         </section>
 

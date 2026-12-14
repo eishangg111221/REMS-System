@@ -1,4 +1,4 @@
-﻿/* Staff POS, local cart drafts and holds, receipts and customer record screens. */
+﻿/* Staff POS, local cart drafts, receipts and customer record screens. */
 
 const retail = selector => document.querySelector(selector);
 // Creates a DOM element for retail and admin views with optional text and CSS class.
@@ -51,11 +51,6 @@ const saleDiscountLabels = { '': 'Discount', senior: 'Senior Citizen Discount (2
 const validDiscountType = type => typeof type === 'string' && Object.hasOwn(saleDiscountLabels, type);
 const discountForSubtotal = (type, subtotal) => type === '' ? 0 : Math.round(subtotal / 5);
 const saleMessage = retail('#sale-message');
-const holdExpiryMessage = retail('#hold-expiry-message');
-const hourMs = 60 * 60 * 1000;
-const holdDeadlineFormat = new Intl.DateTimeFormat('en-PH', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
-});
 const posSearch = retail('#pos-search');
 const categorySelect = retail('#pos-category');
 const payment = retail('#payment-dialog');
@@ -77,7 +72,6 @@ try {
     // Cart storage is optional.
 }
 let savedSales = localSales.saved ?? (admin.dataset.role === 'admin' ? records.SavedSales : null) ?? [];
-const legacyHoldDeadline = Date.now() + 4 * hourMs;
 const initialDraft = localSales.draft ?? (admin.dataset.role === 'admin' ? records.RetailDraft : null);
 let cart = new Map(initialDraft?.lines ?? []);
 discountInput.value = validDiscountType(initialDraft?.discountType) ? initialDraft.discountType : '';
@@ -533,7 +527,7 @@ function renderSaleTotals() {
     retail('#sale-subtotal').textContent = pesos(subtotal / 100);
     retail('#discount-total').textContent = pesos(discount / 100);
     retail('#sale-total').textContent = pesos(total / 100);
-    for (const selector of ['#checkout', '#clear-cart', '#hold-sale']) retail(selector).disabled = !cart.size;
+    for (const selector of ['#checkout', '#clear-cart']) retail(selector).disabled = !cart.size;
 }
 
 // Render cart with FEFO batches
@@ -821,35 +815,11 @@ function updateSaleState(draft, saved = savedSales) {
     return true;
 }
 
-// Applies hold expirations, shows deadline notices and renders the valid actions for each saved sale.
+// Retain legacy saved-sale data; held sales are no longer displayed or created.
 function renderSavedSales() {
-    const now = Date.now();
-    let changed = false;
-    const updated = savedSales.map(sale => {
-        if (sale.kind !== 'Held') return sale;
-        const legacyDate = Date.parse(sale.savedOn + 'T23:59:59+08:00');
-        const expiresAt = Number.isFinite(sale.expiresAt) ? sale.expiresAt :
-            Math.min(legacyHoldDeadline, Number.isFinite(legacyDate) ? legacyDate + 4 * hourMs : Infinity);
-        const kind = now >= expiresAt ? 'Declined' : 'Held';
-        if (expiresAt === sale.expiresAt && kind === sale.kind) return sale;
-        changed = true;
-        return { ...sale, expiresAt, kind };
-    });
-    if (changed) {
-        try {
-            storeLocalSales(draftSale(), updated);
-        } catch {
-            savedSales = updated;
-        }
-    }
-    const expired = savedSales.filter(sale => sale.kind === 'Declined').length;
-    holdExpiryMessage.hidden = !expired;
-    const expiryNotice = expired === 1 ? 'A held sale was declined because its hold duration expired.' :
-        expired + ' held sales were declined because their hold durations expired.';
-    if (expired && holdExpiryMessage.textContent !== expiryNotice) holdExpiryMessage.textContent = expiryNotice;
     const saved = retail('#saved-sales');
     saved.replaceChildren();
-    for (const kind of ['Held', 'Parked', 'Declined']) {
+    for (const kind of ['Parked', 'Declined']) {
         const sales = savedSales.filter(sale => sale.kind === kind);
         if (!sales.length) continue;
         const group = retailNode('section', 'saved-sale-group');
@@ -860,7 +830,6 @@ function renderSavedSales() {
             const units = sale.lines.reduce((total, [, quantity]) => total + quantity, 0);
             label.append(retailNode('strong', '', 'Walk-in'),
                 retailNode('small', '', units + (units === 1 ? ' item' : ' items') + (sale.savedOn ? ' · ' + dateFormat.format(new Date(sale.savedOn + 'T12:00')) : '')));
-            if (sale.expiresAt) label.append(retailNode('small', '', (kind === 'Declined' ? 'Hold expired ' : 'Hold expires ') + holdDeadlineFormat.format(sale.expiresAt)));
             const discard = retailButton('Discard', () => {
                 if (!window.confirm('Discard this ' + kind.toLowerCase() + ' sale?')) return;
                 try {
@@ -920,30 +889,10 @@ function saleValidation(
     return '';
 }
 
-// Persists a paused cart. New Held sales receive a three-hour deadline from the current time.
-function suspendSale(kind) {
-    if (!cart.size) return;
-    const error = saleValidation(currentSale(), false);
-    if (error) {
-        saleMessage.textContent = error;
-        return;
-    }
-    const sale = { ...draftSale(), kind, id: newRetailId(), savedOn: localDate() };
-    if (kind === 'Held') sale.expiresAt = Date.now() + 3 * hourMs;
-    const stored = [...savedSales, sale];
-    if (updateSaleState({ lines: [], discountType: '' }, stored)) {
-        saleMessage.textContent = kind === 'Held' ? 'Sale held for 3 hours.' : kind + ' sale saved.';
-    }
-}
-
-// Blocks expired holds or a nonempty current cart before restoring a saved sale.
+// Blocks a nonempty current cart before restoring a saved sale.
 function resumeSale(sale) {
-    if (sale.kind === 'Held' && Date.now() >= sale.expiresAt) {
-        renderSavedSales();
-        return;
-    }
     if (cart.size) {
-        saleMessage.textContent = 'Clear or hold the current cart before resuming another sale.';
+        saleMessage.textContent = 'Clear the current cart before resuming another sale.';
         return;
     }
     if (updateSaleState(sale, savedSales.filter(entry => entry.id !== sale.id))) {
@@ -951,11 +900,6 @@ function resumeSale(sale) {
         saleMessage.textContent = error ? 'Sale resumed. ' + error : 'Sale resumed.';
     }
 }
-// Check stored holds while the POS is open and prevent a resume after the saved deadline.
-retail('#hold-sale').addEventListener('click', () => suspendSale('Held'));
-setInterval(() => {
-    if (savedSales.some(sale => sale.kind === 'Held' && Date.now() >= sale.expiresAt)) renderSavedSales();
-}, 1000);
 // Current POS receipt
 let currentPosReceipt = null;
 
@@ -1095,7 +1039,7 @@ function openSaleReceipt(id, details, receipt) {
         payment.close();
     }
 
-    saleReceiptDialog.showModal();
+    if (!saleReceiptDialog.open) saleReceiptDialog.showModal();
 }
 
 // Modern black-and-white PDF
@@ -1664,31 +1608,56 @@ paymentForm.addEventListener('submit', async event => {
         paymentSaving = false;
         closePaymentButton.disabled = false;
     }
+    // The server has committed this sale. Do not submit it again on a UI error.
+    const completedId = paymentAttempt.id;
     paymentAttempt = null;
     try { storeLocalSales({ lines: [], discountType: '' }); } catch { /* The sale is already recorded. */ }
     cart.clear();
     discountInput.value = '';
-    acceptShop(result);
-    refreshSale();
-    refreshDashboard();
-    const receipt = result.cashSale;
-    const change = pesos((receipt.cash - receipt.total) / 100);
-    const receiptDetails = [
-        'Rem’s Pet Supplies & Accessories Shop',
-        receipt.id + ' · ' + formatDay(receipt.date),
-        'Customer Walk-in',
-        '',
-        ...receipt.items.map(({ label, quantity, price }) => quantity + ' × ' + label + ' @ ' + pesos(price / 100)
-            + ' = ' + pesos(price * quantity / 100)),
-        '',
-        'Subtotal ' + pesos(receipt.subtotal / 100),
-        saleDiscountLabels[receipt.discountType] + ' ' + pesos(receipt.discount / 100),
-        'Total paid ' + pesos(receipt.total / 100),
-        'Cash received ' + pesos(receipt.cash / 100),
-        'Change ' + change,
-    ].join('\n');
-    saleMessage.textContent = 'Sale completed. Change ' + change + '.';
-    openSaleReceipt(receipt.id, receiptDetails, receipt);
+    if (payment.open) payment.close();
+    // Show the receipt before refreshing unrelated dashboard components.
+    try {
+        const receipt = result.cashSale;
+        const change = pesos((receipt.cash - receipt.total) / 100);
+        const receiptDetails = [
+            'Rem’s Pet Supplies & Accessories Shop',
+            receipt.id + ' · ' + formatDay(receipt.date),
+            'Customer Walk-in',
+            '',
+            ...receipt.items.map(({ label, quantity, price }) => quantity + ' × ' + label + ' @ ' + pesos(price / 100)
+                + ' = ' + pesos(price * quantity / 100)),
+            '',
+            'Subtotal ' + pesos(receipt.subtotal / 100),
+            saleDiscountLabels[receipt.discountType] + ' ' + pesos(receipt.discount / 100),
+            'Total paid ' + pesos(receipt.total / 100),
+            'Cash received ' + pesos(receipt.cash / 100),
+            'Change ' + change,
+        ].join('\n');
+        saleMessage.textContent = 'Sale completed. Change ' + change + '.';
+        try {
+            openSaleReceipt(receipt.id, receiptDetails, receipt);
+        } catch (error) {
+            // Preserve access to the committed receipt even if styled rendering fails.
+            console.error('Receipt display:', error);
+            currentPosReceipt = { ...receipt, cashier: admin.dataset.username || 'Staff' };
+            const target = retail('#sale-receipt-details');
+            target.replaceChildren(retailNode('pre', '', receiptDetails));
+            retail('#print-sale-receipt').dataset.filename = receipt.id.replace(/^#/, '') + '-receipt.pdf';
+            if (!saleReceiptDialog.open) saleReceiptDialog.showModal();
+        }
+    } catch (error) {
+        console.error('Receipt display failed:', error);
+        saleMessage.textContent = 'Sale recorded (' + completedId + '). Download its receipt from the transaction report.';
+    }
+    try {
+        acceptShop(result);
+        refreshSale();
+        refreshDashboard();
+    } catch (error) {
+        console.error('Post-sale refresh:', error);
+        retail('#checkout').disabled = true;
+        saleMessage.textContent += ' Refresh the page before starting another sale.';
+    }
 });
 
 const customerDialog = retail('#customer-dialog');

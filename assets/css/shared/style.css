@@ -1732,3 +1732,77 @@ dialog .logo .brand-logo {
         width: 150px !important;
     }
 }
+
+/* REMS STAFF CALENDAR DESIGN v1 */
+#staff-booking-calendar { --sc-ink:#38271e; --sc-muted:#786b60; --sc-line:#e6ded3; --sc-orange:#b94c28; --sc-green:#326b56; display:block; padding:22px; background:#fffdf9; border:1px solid var(--sc-line); border-radius:15px; color:var(--sc-ink); box-shadow:0 3px 14px #4733220a; }
+#staff-booking-calendar *, #staff-booking-calendar *::before, #staff-booking-calendar *::after {box-sizing:border-box;}
+#staff-booking-calendar .sc-heading {display:flex; justify-content:space-between; align-items:center; gap:16px; margin-bottom:18px; flex-wrap:wrap;}
+#staff-booking-calendar .sc-eyebrow {display:block; font-size:10px; letter-spacing:.12em; font-weight:750; color:var(--sc-orange); margin-bottom:5px;}
+#staff-booking-calendar h2 {font-size:clamp(19px,2vw,25px); line-height:1.2; padding:0; margin:0; color:var(--sc-ink); background:none; border:0;}
+#staff-booking-calendar .subtitle {margin:7px 0 0; font-size:13px; color:var(--sc-muted); line-height:1.5;}
+#staff-booking-calendar .sc-schedule-link {border:1px solid #d6b8a5; color:#9a3f21; background:#fff9f3; padding:9px 13px; border-radius:8px; font-size:12px; font-weight:650; cursor:pointer;}
+#staff-booking-calendar .sc-layout {display:grid; grid-template-columns:minmax(0,1.65fr) minmax(235px,1fr); gap:18px; align-items:start;}
+#staff-booking-calendar .sc-month-panel {min-width:0;}
+#staff-booking-calendar .sc-toolbar {display:flex; align-items:center; gap:7px; margin-bottom:12px; flex-wrap:wrap;}
+#staff-booking-calendar .sc-toolbar button, #staff-calendar-month {min-height:35px; border:1px solid var(--sc-line); border-radius:8px; background:white; padding:6px 11px; color:var(--sc-ink); font:inherit; font-size:13px;}
+#staff-booking-calendar .sc-toolbar button {cursor:pointer;}
+#staff-booking-calendar .sc-toolbar button:hover {background:#fff0e2; border-color:#d7ad94;}
+#staff-booking-calendar #staff-calendar-month {flex:1 1 115px; min-width:0; max-width:220px; font-weight:650;}
+#staff-booking-calendar #staff-calendar-today {margin-left:auto; color:#9a3f21; font-weight:650;}
+#staff-booking-calendar .sc-visually-hidden {position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;}
+#staff-booking-calendar .sc-table {margin:0; border:1px solid var(--sc-line); border-radius:10px; overflow:hidden; background:#fff;}
+#staff-booking-calendar .sc-table table {width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; margin:0;}
+#staff-booking-calendar .sc-table th {background:#f5eee4; color:#6e594a; font-size:11px; text-align:center; padding:10px 2px; border-bottom:1px solid var(--sc-line);}
+#staff-booking-calendar .sc-table td {padding:3px; text-align:left; vertical-align:top; border:1px solid #f0e9e0; background:#fff; height:66px;}
+#staff-booking-calendar .sc-table td.sc-empty {background:#f9f6f1;}
+#staff-booking-calendar .sc-day {display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; gap:4px; width:100%; min-height:58px; padding:6px; color:var(--sc-ink); background:transparent; border:1px solid transparent; border-radius:7px; cursor:pointer; font:inherit; font-size:13px; text-align:left;}
+#staff-booking-calendar .sc-day:hover {background:#fff4e8; border-color:#dfbca5;}
+#staff-booking-calendar .sc-day[aria-pressed="true"] {background:#fff0e3; border-color:var(--sc-orange); color:#8c371d; box-shadow:inset 0 0 0 1px var(--sc-orange);}
+#staff-booking-calendar .sc-day-number {font-weight:700; display:inline-flex; min-width:22px; min-height:22px; justify-content:center; align-items:center; border-radius:6px;}
+#staff-booking-calendar .sc-is-today .sc-day-number {background:var(--sc-orange); color:white;}
+#staff-booking-calendar .sc-day-marks {display:flex; flex-wrap:wrap; gap:3px; max-width:100%;}
+#staff-booking-calendar .sc-count {font-size:10px; line-height:1.25; font-weight:700; white-space:nowrap; border-radius:4px; padding:3px 4px;}
+#staff-booking-calendar .sc-groom {background:#f9dfc9; color:#8b3f17;}
+#staff-booking-calendar .sc-hotel {background:#dceee4; color:#245b45;}
+#staff-booking-calendar .sc-legend {display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; color:var(--sc-muted); font-size:11px;}
+#staff-booking-calendar .sc-legend span {display:inline-flex; align-items:center; gap:6px;}
+#staff-booking-calendar .sc-dot, #staff-booking-calendar .sc-today-key {width:10px; height:10px; display:inline-block; border-radius:3px;}
+#staff-booking-calendar .sc-dot.sc-groom {background:#d5803d;}
+#staff-booking-calendar .sc-dot.sc-hotel {background:#46836b;}
+#staff-booking-calendar .sc-today-key {border:2px solid var(--sc-orange);}
+#staff-booking-calendar .sc-detail-panel {background:#f8f4ee; border:1px solid var(--sc-line); border-radius:12px; padding:16px; min-height:180px;}
+#staff-booking-calendar #staff-calendar-date {font-size:20px; line-height:1.3; margin:0 0 6px; color:var(--sc-ink);}
+#staff-booking-calendar #staff-calendar-summary {font-size:12px; color:var(--sc-muted); margin:0 0 15px;}
+#staff-booking-calendar #staff-calendar-list {display:grid; gap:10px;}
+#staff-booking-calendar .sc-appointment {display:grid; gap:7px; border:1px solid var(--sc-line); border-left:4px solid #d5803d; border-radius:9px; padding:12px; background:white; overflow-wrap:anywhere;}
+#staff-booking-calendar .sc-hotel-card {border-left-color:#46836b;}
+#staff-booking-calendar .sc-appointment-top {display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:6px; font-size:14px;}
+#staff-booking-calendar .sc-status {background:#edf2e9; color:#42614a; font-size:10px; border-radius:5px; padding:4px 6px; font-weight:650;}
+#staff-booking-calendar .sc-service {font-size:12px; color:var(--sc-ink);}
+#staff-booking-calendar .sc-reference, #staff-booking-calendar .sc-empty-message {font-size:11px; color:var(--sc-muted); margin:0; line-height:1.5;}
+#staff-booking-calendar button:focus-visible, #staff-booking-calendar input:focus-visible {outline:2px solid #a84423; outline-offset:2px;}
+@media(max-width:1100px) {#staff-booking-calendar .sc-layout {grid-template-columns:1fr;} }
+@media(max-width:600px) {#staff-booking-calendar {padding:12px;} #staff-booking-calendar .sc-table td {padding:1px;height:58px;} #staff-booking-calendar .sc-day {min-height:54px;padding:3px;} #staff-booking-calendar .sc-count {font-size:9px;padding:2px;} #staff-booking-calendar .sc-legend {gap:9px;} }
+/* END REMS STAFF CALENDAR DESIGN v1 */
+
+
+/* REMS STAFF CALENDAR PHASES v2 */
+#staff-booking-calendar { min-width:0; max-width:100%; container-type:inline-size; }
+#staff-booking-calendar .sc-layout { grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); }
+#staff-booking-calendar .sc-detail-panel { min-width:0; }
+#staff-booking-calendar .sc-day { justify-content:flex-start; min-height:64px; }
+#staff-booking-calendar .sc-day-marks { gap:3px; }
+#staff-booking-calendar .sc-count { font-size:10px; padding:3px 4px; }
+#staff-booking-calendar .sc-in { background:#cce5d5; color:#215b41; }
+#staff-booking-calendar .sc-stay { background:#e5f1e9; color:#315d49; }
+#staff-booking-calendar .sc-out { background:#e3e8f4; color:#3d507b; }
+#staff-booking-calendar .sc-dot.sc-in { background:#46836b; }
+#staff-booking-calendar .sc-dot.sc-stay { background:#a3c5ae; }
+#staff-booking-calendar .sc-dot.sc-out { background:#788ab4; }
+#staff-booking-calendar .sc-calendar-note, #staff-booking-calendar .sc-stay-note { font-size:11px; color:var(--sc-muted); line-height:1.5; margin:9px 0 0; }
+#staff-booking-calendar .sc-stay-range { font-size:12px; color:var(--sc-ink); line-height:1.5; }
+#staff-booking-calendar .sc-stay-note { margin:0; }
+@media(max-width:1100px) {#staff-booking-calendar .sc-layout {grid-template-columns:minmax(0,1fr);} }
+@container (max-width:950px) {#staff-booking-calendar .sc-layout {grid-template-columns:minmax(0,1fr);} }
+@container (max-width:480px) {#staff-booking-calendar .sc-count {font-size:9px;padding:2px;} #staff-booking-calendar .sc-day {padding:2px;min-height:60px;} }
+/* END REMS STAFF CALENDAR PHASES v2 */

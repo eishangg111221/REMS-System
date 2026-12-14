@@ -1,4 +1,4 @@
-﻿/* Dashboard summaries, the staff appointment views and sales reports. It reads shared shop records, manages filters and renders report charts. */
+/* Dashboard summaries, the staff appointment views and sales reports. It reads shared shop records, manages filters and renders report charts. */
 
 const operationKey = 'rems-demo-operations';
 const shopKey = 'rems-demo-shop';
@@ -177,6 +177,124 @@ document.querySelector('#view-near-expiry')?.addEventListener('click', () => {
     document.querySelector('#near-expiry-dialog').showModal();
 });
 
+// Staff-only calendar; all dates are Philippine calendar dates.
+function staffCalendarBookings(date) {
+    return (records[scheduleName] || []).filter(row => {
+        if (!['Scheduled', 'Checked in', 'Completed'].includes(row[4])) return false;
+        const checkout = row[8]?.checkoutDate;
+        return row[2] === date || (row[1] === 'Pet Hotel Check-in' && checkout && row[2] < date && date <= checkout);
+    }).sort((a, b) => (a[2] + a[3]).localeCompare(b[2] + b[3]));
+}
+
+// Classify calendar dates, not new reservations. Booking status remains unchanged.
+function staffCalendarPhase(row, date) {
+    if (row[1] !== 'Pet Hotel Check-in') return 'groom';
+    if (row[2] === date) return 'in';
+    if (row[8]?.checkoutDate === date) return 'out';
+    return 'stay';
+}
+
+function renderStaffBookingCalendar(today) {
+    const calendar = document.querySelector('#staff-booking-calendar');
+    if (!calendar) return;
+    const month = calendar.querySelector('#staff-calendar-month');
+    const days = calendar.querySelector('#staff-calendar-days');
+    if (!month.value) month.value = today.slice(0, 7);
+    if (!calendar.dataset.selectedDate) calendar.dataset.selectedDate = today;
+    const [year, number] = month.value.split('-').map(Number);
+    if (!year || number < 1 || number > 12) return;
+    const first = new Date(Date.UTC(year, number - 1, 1));
+    const count = new Date(Date.UTC(year, number, 0)).getUTCDate();
+    if (!calendar.dataset.selectedDate.startsWith(month.value + '-')) {
+        calendar.dataset.selectedDate = month.value === today.slice(0, 7) ? today : month.value + '-01';
+    }
+    const selected = calendar.dataset.selectedDate;
+    month.onchange = () => renderStaffBookingCalendar(localDate());
+    const shiftMonth = delta => {
+        const target = new Date(Date.UTC(year, number - 1 + delta, 1));
+        month.value = target.getUTCFullYear() + '-' + String(target.getUTCMonth() + 1).padStart(2, '0');
+        renderStaffBookingCalendar(localDate());
+    };
+    calendar.querySelector('#staff-calendar-prev').onclick = () => shiftMonth(-1);
+    calendar.querySelector('#staff-calendar-next').onclick = () => shiftMonth(1);
+    calendar.querySelector('#staff-calendar-today').onclick = () => {
+        const current = localDate();
+        month.value = current.slice(0, 7);
+        calendar.dataset.selectedDate = current;
+        renderStaffBookingCalendar(current);
+    };
+    days.replaceChildren();
+    for (let offset = 0; offset < first.getUTCDay() + count; offset += 7) {
+        const week = days.insertRow();
+        for (let weekday = 0; weekday < 7; weekday++) {
+            const cell = week.insertCell();
+            const day = offset + weekday - first.getUTCDay() + 1;
+            if (day < 1 || day > count) { cell.classList.add('sc-empty'); continue; }
+            const date = month.value + '-' + String(day).padStart(2, '0');
+            const bookings = staffCalendarBookings(date);
+            const button = retailNode('button', 'sc-day' + (date === today ? ' sc-is-today' : ''), '');
+            button.append(retailNode('span', 'sc-day-number', String(day)));
+            if (date === today) button.setAttribute('aria-current', 'date');
+            const marks = retailNode('span', 'sc-day-marks');
+            const phases = [
+                ['groom', 'Grooming', 'Groom'],
+                ['in', 'Hotel check-in', 'In'],
+                ['stay', 'Reserved hotel stay', 'Stay'],
+                ['out', 'Hotel check-out', 'Out']
+            ];
+            const descriptions = [];
+            for (const [phase, description, shortLabel] of phases) {
+                const total = bookings.filter(row => staffCalendarPhase(row, date) === phase).length;
+                if (!total) continue;
+                const mark = retailNode('span', 'sc-count sc-' + phase, total + ' ' + shortLabel);
+                mark.title = total + ' ' + description;
+                marks.append(mark);
+                descriptions.push(total + ' ' + description);
+            }
+            button.append(marks);
+            button.type = 'button';
+            button.setAttribute('aria-pressed', String(date === selected));
+            button.setAttribute('aria-label', formatDay(date) + ', ' + (descriptions.length ? descriptions.join(', ') : 'No scheduled events'));
+            button.onclick = () => {
+                calendar.dataset.selectedDate = date;
+                renderStaffBookingCalendar(localDate());
+                days.querySelector('[aria-pressed="true"]')?.focus();
+            };
+            cell.append(button);
+            // Booking counts are inside the accessible date button.
+        }
+    }
+    const matches = staffCalendarBookings(selected);
+    calendar.querySelector('#staff-calendar-date').textContent = formatDay(selected);
+    const arrivals = matches.filter(row => ['groom', 'in'].includes(staffCalendarPhase(row, selected))).length;
+    const continuing = matches.filter(row => staffCalendarPhase(row, selected) === 'stay').length;
+    const departures = matches.filter(row => staffCalendarPhase(row, selected) === 'out').length;
+    const summaryParts = [];
+    if (arrivals) summaryParts.push(arrivals + (arrivals === 1 ? ' appointment / arrival' : ' appointments / arrivals'));
+    if (continuing) summaryParts.push(continuing + (continuing === 1 ? ' continuing reservation' : ' continuing reservations'));
+    if (departures) summaryParts.push(departures + (departures === 1 ? ' checkout' : ' checkouts'));
+    calendar.querySelector('#staff-calendar-summary').textContent = summaryParts.length ? summaryParts.join(' · ') : 'No confirmed appointments or stays for this date.';
+    const list = calendar.querySelector('#staff-calendar-list');
+    list.replaceChildren();
+    if (!matches.length) list.append(retailNode('p', 'sc-empty-message', 'No appointments scheduled for this date.'));
+    for (const row of matches) {
+        const hotel = row[1] === 'Pet Hotel Check-in';
+        const phase = staffCalendarPhase(row, selected);
+        const label = phase === 'out' ? 'Hotel check-out' : phase === 'stay' ? 'Hotel stay (same reservation)' : phase === 'in' ? 'Hotel check-in' : row[1];
+        const time = row[2] === selected ? ' at ' + row[3] : '';
+        const detail = retailNode('div', 'sc-appointment ' + (hotel ? 'sc-hotel-card' : 'sc-groom-card'));
+        const top = retailNode('div', 'sc-appointment-top');
+        top.append(retailNode('strong', '', row[0]), retailNode('span', 'sc-status', row[4]));
+        detail.append(top, retailNode('span', 'sc-service', label + time));
+        if (hotel && row[8]?.checkoutDate) {
+            detail.append(retailNode('span', 'sc-stay-range', 'Reservation: ' + formatDay(row[2]) + ' to ' + formatDay(row[8].checkoutDate)));
+            if (phase === 'stay' || phase === 'out') detail.append(retailNode('small', 'sc-stay-note', 'Same booking reference — not a new reservation.'));
+        }
+        if (row[6]) detail.append(retailNode('small', 'sc-reference', row[6]));
+        list.append(detail);
+    }
+}
+
 // Refreshes overview metrics, inventory warnings and upcoming services from the current shop state.
 function refreshDashboard() {
     const dashboard = document.querySelector('#dashboard');
@@ -189,6 +307,7 @@ function refreshDashboard() {
             + (low.length > 3 ? ' and ' + (low.length - 3) + ' more' : '') + '.';
     }
     const today = localDate();
+    renderStaffBookingCalendar(today);
     renderDashboardSales(today);
     const totals = [products.length, low.length, records.Customers.length];
     dashboard.querySelectorAll('.dashboard-business .stat strong').forEach((item, index) => {
@@ -218,6 +337,7 @@ function refreshDashboard() {
         lowPanel.append(empty);
     }
     const schedule = dashboard.querySelector('.schedule');
+    if (!schedule) return;
     schedule.replaceChildren();
     const upcoming = records['Grooming & Pet Hotel'].filter(([, , date, , status]) => date >= today && (!status || status === 'Scheduled'))
         .sort((a, b) => (a[2] + a[3]).localeCompare(b[2] + b[3])).slice(0, 3);
@@ -369,7 +489,12 @@ function filteredOperations() {
         if (!operationFilter.value) return true;
         const value = activeOperation === 'Pets' ? entry[2] : activeOperation === staffName ? entry[1] : operationStatus(entry);
         return value.toLowerCase() === operationFilter.value.toLowerCase();
-    }).sort(({ entry: left }, { entry: right }) => {
+    }).sort(({ entry: left, index: leftIndex }, { entry: right, index: rightIndex }) => {
+        if (activeOperation === scheduleName && isStaff && admin.dataset.page === 'Booking') {
+            const priority = row => ['Scheduled', 'Checked in'].includes(row[4]) ? 0 : row[4] === 'Pending' ? 1 : 2;
+            const changedAt = row => Date.parse(row[8]?.createdAt || row[8]?.decidedAt || '') || 0;
+            return priority(left) - priority(right) || changedAt(right) - changedAt(left) || rightIndex - leftIndex;
+        }
         if (activeOperation === scheduleName) return Number(right[4] === 'Pending') - Number(left[4] === 'Pending') ||
             (left[2] + left[3]).localeCompare(right[2] + right[3]);
         if (activeOperation === 'Reports') return right[2].localeCompare(left[2]);
@@ -430,6 +555,9 @@ function operationActions(index) {
             add('Accept', 'Scheduled');
             add('Reject', 'Rejected');
         } else if (booking[4] === 'Scheduled') {
+            if (Date.parse(booking[2] + 'T' + booking[3] + ':00+08:00') > Date.now()) {
+                actions.append(retailButton('Reschedule', () => openStaffReschedule(booking), 'plain'));
+            }
             add('Cancel', 'Cancelled');
         } else if (booking[4] === 'Checked in') {
             add('Check out', 'Completed');
@@ -445,6 +573,104 @@ function operationActions(index) {
 }
 
 let bookingUpdating = false;
+// Reuse server-side customer rescheduling validation and the same booking reference.
+function openStaffReschedule(booking) {
+    if (bookingUpdating || document.getElementById('staff-reschedule-dialog')) return;
+    const [pet, service, oldDate, oldTime, , , id, , meta] = booking;
+    const hotel = service === 'Pet Hotel Check-in';
+    const dialog = retailNode('dialog', '');
+    dialog.id = 'staff-reschedule-dialog';
+    dialog.style.cssText = 'width:min(440px,90vw);padding:24px;border:1px solid #ddd;border-radius:12px;';
+    const title = retailNode('h2', '', 'Reschedule appointment');
+    title.id = 'staff-reschedule-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const form = retailNode('form', '');
+    form.style.cssText = 'display:grid;gap:12px';
+    function field(label, control) {
+        const wrapper = retailNode('label', '', label);
+        wrapper.style.cssText = 'display:grid;gap:6px';
+        wrapper.append(control); form.append(wrapper);
+    }
+    const date = retailNode('input'); date.type = 'date'; date.required = true; date.value = oldDate;
+    date.min = localDate(); field('New appointment date', date);
+    const time = retailNode('select'); time.required = true;
+    for (const slot of ['09:00', '10:00', '11:00', '13:00', '14:00']) {
+        const option = retailNode('option', '', slot); option.value = slot; time.append(option);
+    }
+    time.value = oldTime; field('New time (Philippine time)', time);
+    const checkout = retailNode('input'); checkout.type = 'date';
+    if (hotel) { checkout.required = true; checkout.value = meta?.checkoutDate || ''; field('New check-out date', checkout); }
+    const feedback = retailNode('p', '', 'The original booking stays confirmed if the new schedule is unavailable.');
+    feedback.setAttribute('role', 'status');
+    const save = retailNode('button', 'primary', 'Confirm reschedule'); save.type = 'submit';
+    const cancel = retailButton('Keep current booking', () => dialog.close(), 'plain'); cancel.type = 'button';
+    form.append(feedback, save, cancel);
+    dialog.append(title, retailNode('p', '', pet + ' - ' + service + ' - ' + id), form);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('cancel', event => { if (bookingUpdating) event.preventDefault(); });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (bookingUpdating) return;
+        bookingUpdating = true; save.disabled = true; cancel.disabled = true;
+        try {
+            const result = await shopRequest('customer_booking_status', { id, status: 'Reschedule', booking: JSON.stringify({ date: date.value, time: time.value, checkoutDate: hotel ? checkout.value : '', expectedDate: oldDate, expectedTime: oldTime, expectedCheckout: meta?.checkoutDate || '' }) });
+            acceptShop(result); dialog.close(); refreshDashboard();
+            if (activeOperation === scheduleName && [scheduleName, 'Booking'].includes(admin.dataset.page)) { renderOperation(); operationMessage.textContent = result.notice; }
+        } catch (error) { feedback.textContent = error.message; }
+        finally { bookingUpdating = false; save.disabled = false; cancel.disabled = false; }
+    });
+    dialog.showModal();
+}
+// Reuse server-side customer rescheduling validation and the same booking reference.
+function openStaffReschedule(booking) {
+    if (bookingUpdating || document.getElementById('staff-reschedule-dialog')) return;
+    const [pet, service, oldDate, oldTime, , , id, , meta] = booking;
+    const hotel = service === 'Pet Hotel Check-in';
+    const dialog = retailNode('dialog', '');
+    dialog.id = 'staff-reschedule-dialog';
+    dialog.style.cssText = 'width:min(440px,90vw);padding:24px;border:1px solid #ddd;border-radius:12px;';
+    const title = retailNode('h2', '', 'Reschedule appointment');
+    title.id = 'staff-reschedule-title';
+    dialog.setAttribute('aria-labelledby', title.id);
+    const form = retailNode('form', '');
+    form.style.cssText = 'display:grid;gap:12px';
+    function field(label, control) {
+        const wrapper = retailNode('label', '', label);
+        wrapper.style.cssText = 'display:grid;gap:6px';
+        wrapper.append(control); form.append(wrapper);
+    }
+    const date = retailNode('input'); date.type = 'date'; date.required = true; date.value = oldDate;
+    date.min = localDate(); field('New appointment date', date);
+    const time = retailNode('select'); time.required = true;
+    for (const slot of ['09:00', '10:00', '11:00', '13:00', '14:00']) {
+        const option = retailNode('option', '', slot); option.value = slot; time.append(option);
+    }
+    time.value = oldTime; field('New time (Philippine time)', time);
+    const checkout = retailNode('input'); checkout.type = 'date';
+    if (hotel) { checkout.required = true; checkout.value = meta?.checkoutDate || ''; field('New check-out date', checkout); }
+    const feedback = retailNode('p', '', 'The original booking stays confirmed if the new schedule is unavailable.');
+    feedback.setAttribute('role', 'status');
+    const save = retailNode('button', 'primary', 'Confirm reschedule'); save.type = 'submit';
+    const cancel = retailButton('Keep current booking', () => dialog.close(), 'plain'); cancel.type = 'button';
+    form.append(feedback, save, cancel);
+    dialog.append(title, retailNode('p', '', pet + ' - ' + service + ' - ' + id), form);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('cancel', event => { if (bookingUpdating) event.preventDefault(); });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (bookingUpdating) return;
+        bookingUpdating = true; save.disabled = true; cancel.disabled = true;
+        try {
+            const result = await shopRequest('customer_booking_status', { id, status: 'Reschedule', booking: JSON.stringify({ date: date.value, time: time.value, checkoutDate: hotel ? checkout.value : '', expectedDate: oldDate, expectedTime: oldTime, expectedCheckout: meta?.checkoutDate || '' }) });
+            acceptShop(result); dialog.close(); refreshDashboard();
+            if (activeOperation === scheduleName && [scheduleName, 'Booking'].includes(admin.dataset.page)) { renderOperation(); operationMessage.textContent = result.notice; }
+        } catch (error) { feedback.textContent = error.message; }
+        finally { bookingUpdating = false; save.disabled = false; cancel.disabled = false; }
+    });
+    dialog.showModal();
+}
 // Saves a staff appointment action, reports any conflict and refreshes the booking and schedule views.
 async function updateBooking(id, status) {
     if (bookingUpdating) return;
@@ -2046,7 +2272,7 @@ document.addEventListener('rems:section', event => {
     resetOperations();
     operationMessage.textContent = '';
     retail('#operations-title').textContent = bookingPage ? 'Booking' : config.title;
-    retail('#operations-intro').textContent = bookingPage ? 'Manage appointment requests from the customer portal.' : config.description;
+    retail('#operations-intro').textContent = bookingPage && isStaff ? 'View customer bookings, newest confirmed appointments first.' : bookingPage ? 'Manage appointment requests from the customer portal.' : config.description;
     operationAction.textContent = report ? 'Export Excel' : '+ ' + (activeOperation === scheduleName ? 'Schedule Appointment' : 'Add ' + config.noun);
     exportSalesPdfButton.hidden = !report;
     operationAction.hidden = isStaff ? activeOperation !== 'Pets' : activeOperation === 'Pets';
