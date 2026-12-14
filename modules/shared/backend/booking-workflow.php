@@ -87,14 +87,30 @@ function appointmentStart(array $row): ?DateTimeImmutable
 // Determines whether a request has expired or a scheduled visit has passed the no-show deadline.
 function elapsedBookingStatus(array $row, DateTimeImmutable $now): ?string
 {
-    if (empty($row[7]))
-        return null;
     $start = appointmentStart($row);
+
     if ($start === null)
         return null;
-    return match ($row[4] ?? '') {
-        'Pending' => $now >= $start ? 'Request expired' : null,
-        'Scheduled' => $now >= $start->modify('+15 minutes') ? 'Cancelled - No-show' : null,
+
+    $status = ($row[4] ?? '') ?: 'Scheduled';
+
+    if (empty($row[7])) {
+        if (!in_array($row[1] ?? '', ['Grooming', 'Pet Hotel Check-in'], true))
+            return null;
+
+        if ($status !== 'Scheduled')
+            return null;
+    }
+
+    return match ($status) {
+        'Pending' => $now >= $start
+            ? 'Request expired'
+            : null,
+
+        'Scheduled' => $now >= $start->modify('+15 minutes')
+            ? 'Cancelled - No-show'
+            : null,
+
         default => null,
     };
 }
@@ -142,6 +158,7 @@ function refreshBookingDeadlines(): void
             if ($reminderDue)
                 storeBookingReminder($row, $now);
             if ($status !== null) {
+                if (count($row) < 9) $row = array_pad($row, 9, null);
                 $row[4] = $status;
                 if (!is_array($row[8] ?? null))
                     $row[8] = [];
